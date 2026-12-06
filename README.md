@@ -1,0 +1,95 @@
+# Day Zero
+
+**Every new token gets a birth certificate in its first hours. Then we check whether we were right.**
+
+Most new tokens on a DEX are dead within a day. A buyer has minutes to decide, and the warnings they get either fire on everything or on nothing. Day Zero reads what CoinMarketCap knows about a token in its first hours, stamps it **RED**, **AMBER** or **GREEN** with the reason and the API field behind each line, and then comes back at 1, 6, 24 and 72 hours to record what actually happened. The scoreboard is public, so you can see whether the stamp is worth anything.
+
+Built for **Build with CMC: API Hackathon, Round 2** · Track: **Markets and Trading Tools**
+
+## What it does
+
+1. **Finds tokens in their first hours.** It reads Solana's live swap tape and keeps tokens trading on launchpads (pump.fun, PumpSwap, Meteora, LaunchLab and others). It spends one credit on an age check and only certifies tokens under 6 hours old with at least $1k of liquidity.
+2. **Issues a birth certificate.** Four CoinMarketCap calls: token detail, security scan, pools, and the top 100 holders with their tags and funding sources.
+3. **Stamps a verdict with plain rules.** No model. Each reason names its CMC field. What it looks for:
+   - one wallet, or one *funder* behind several wallets, holding a large share of supply (`holders/list` `fundingSource`)
+   - launch bundlers and snipers still holding (`tag_initial_bundler`, `tag_sniper`)
+   - a live mint or freeze authority, a honeypot, or a trade tax (`security/detail`)
+   - a pool the creator can pull (`token/pools` `lr`/`br`) versus a launchpad curve they cannot
+   - thin liquidity, and a first hour with almost no real traders (`token` `sts`)
+4. **Grades every call later.** At 1h, 6h, 24h and 72h it reads the token again and labels it **ALIVE**, **DIED** (price down 80% or more, or under $1k of liquidity), **RUGGED** (a creator-controlled pool lost 90% of its liquidity) or **VANISHED** (CMC no longer has it).
+5. **Publishes the scoreboard.** It shows the death rate per stamp, how many times as often RED died as GREEN, and a per-signal table showing which signals actually predicted death.
+6. **Checks any address on demand** and shows the same certificate, with links to every raw response.
+
+## Receipts
+
+Every CMC response is stored with its endpoint, params, HTTP status, `error_code`, credits charged and a 12-character hash. Every certificate lists the receipts it was built from; click one to see the raw body. Plan refusals (1006) are stored too, so a missing number is labelled rather than silently blank.
+
+## CoinMarketCap endpoints used
+
+| Endpoint | Used for | Credits | Basic plan |
+|---|---|---|---|
+| `GET /v1/dex/tokens/transactions` | live swap tape for discovery | 1 per 100 swaps | yes |
+| `GET /v1/dex/token` | age, price, liquidity, market cap, 1h trading stats; every follow-up | 1 | yes |
+| `GET /v1/dex/security/detail` | contract risks, taxes, CMC risk level | 1 | yes |
+| `GET /v1/dex/token/pools` | pools, venue, LP locked/burned rate | 1 | yes |
+| `POST /v1/dex/holders/list` (`tag: tag_all`) | top 100 holders, tags, funding source | 1 | yes |
+| `POST /v1/dex/new/list` | newly launched tokens (used automatically when the plan allows) | – | **no (1006)** |
+| `GET /v1/dex/platform/list` | chain ids and names | 0 | yes |
+| `GET /v1/key/info` | plan, monthly and daily usage for credit pacing | 0 | yes |
+
+A certified token costs 4 credits, plus 4 more for the follow-ups. The collector paces itself from the key's real usage (`GET /v1/key/info`, 0 credits): it spreads the month's remaining credits across the days left, keeps a reserve until a set date, and never spends a day's allowance before that day is over. `DAILY_CREDITS` is a hard ceiling. The same code keeps running on the free Basic plan after the hackathon.
+
+## Run it
+
+Requires Node 24+. There are no runtime dependencies: it uses Node's built-in SQLite, TypeScript stripping and test runner.
+
+```bash
+cp .env.example .env              # add your CMC_API_KEY
+npm run collect                   # finds, certifies and grades tokens; leave it running
+npm run serve                     # http://localhost:8787 (landing), /app (dashboard), /t/<chain>/<address> (certificate)
+npm test                          # runs offline on real CMC responses in test/fixtures
+```
+
+Settings (environment variables): `CHAINS` (default `solana`), `DAILY_CREDITS`, `MAX_AGE_HOURS`, `MIN_LIQ_USD`, `TICK_SECONDS`, `PER_TICK_PROBES`, `CHECK_DAILY_CREDITS`, `RESERVE_CREDITS`, `RESERVE_AFTER`, `PORT`, `DB_PATH`.
+
+## Layout
+
+```
+src/cmc.ts          API client: serialized calls, retry on 429/1008, a receipt for every response
+src/discover.ts     new/list when the plan allows it, otherwise the swap tape
+src/certificate.ts  four calls -> plain facts (LP and contract accounts removed from holder maths)
+src/verdict.ts      the rules; pure function from facts to a verdict with reasons
+src/pipeline.ts     certify + store; follow-up grading; outcome definitions
+src/scoreboard.ts   death rates, lift, per-signal table
+src/budget.ts       credit pacing from /v1/key/info
+src/collector.ts    the long-running loop
+src/insights.ts     read-only views for the site (births, deaths, case files, status)
+src/server.ts       JSON API + static site
+web/index.html      landing page, built from live data
+web/app.html        dashboard: overview, registry, tag a token, scoreboard, outcomes, receipts, status
+web/cert.html       shareable certificate page
+web/assets/         design system, the tag component, page scripts (no build step)
+test/               node:test suites over real CMC responses
+```
+
+## Honest limits
+
+- **Plan.** The key used during development was on the Basic plan, which refuses `/v1/dex/new/list`. Discovery therefore uses the Solana swap tape, which misses tokens that never trade against SOL. BSC and Base are supported in the code but switched off by default, because their WBNB/WETH tapes are mostly established tokens.
+- **Selection.** Only tokens under 6 hours old with at least $1k of liquidity are certified. Tokens already dead when found ("stillborn") are skipped, so they cannot flatter the scoreboard.
+- **Too early is not clean.** If CMC has not scanned the contract or indexed the holders yet, a token can get Amber at best, never Green.
+- **Frozen verdicts.** A verdict is never changed after a follow-up exists. The rules version is stamped on every certificate.
+- **What the rules cannot see:** social reputation, the deployer's history on other chains, and off-chain promises.
+- **Not financial advice.** This is a record of what happened to tokens, not a recommendation to buy or sell anything.
+
+## API feedback: where the API got in the way
+
+1. **`/v1/dex/token-liquidity/query` returns `400 Parameter error` for every combination tried**, including the exact cURL example on its own docs page (USDC on Ethereum, `limit=10`). Liquidity history would let the project grade tokens retroactively; instead it records its own snapshots.
+2. **Plan tiers are not stated on the DEX endpoint pages.** `new/list`, `meme/list`, `gainer-loser/list`, `tokens/trending/list`, `tokens/batch-query` and `holders/tag_count` all return 1006 on Basic. `holders/list`, `security/detail`, `token`, `token/pools` and `tokens/transactions` work. The only way to learn this is to call each one.
+3. **`/v1/dex/new/list` on a 403 can return a CloudFront HTML page instead of the usual JSON status body**, so clients have to handle non-JSON errors.
+4. **Parameter names differ between sibling endpoints.** `security/detail` takes `platformName`; `token`, `token/pools` and `token-liquidity/query` take `platform`; `holders/list` needs `platform` *and* a `tag` (without `tag` it returns a bare `400 Parameter error`). `holders/count` wants `tokenAddress` where the others want `address`.
+5. **Holders are not sorted by share**, and the bonding-curve and LP accounts appear among them. `tag_lp_contract` makes them filterable, which is good, but it is not documented.
+6. **What made this possible:** `holders/list` returning `fundingSource` and behavioural tags for each of the top 100 holders. That is what lets a 10-minute-old token be read for bundles and same-funder clusters, which no price feed can show.
+
+## License
+
+MIT

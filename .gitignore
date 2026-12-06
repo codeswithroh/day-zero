@@ -1,0 +1,5 @@
+.env
+data/
+data/*.db
+node_modules/
+.gstack/

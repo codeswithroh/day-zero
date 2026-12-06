@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Day Zero</title>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="app">
+<aside class="side" id="side">
+  <a class="mark" href="/"><span data-mark></span>Day Zero</a>
+  <a class="btn primary new" href="/app/check" data-nav>Tag a token</a>
+  <nav aria-label="Dashboard">
+    <a href="/app" data-nav data-view="overview"><span class="ic">◧</span>Overview</a>
+    <a href="/app/registry" data-nav data-view="registry"><span class="ic">≡</span>Registry<span class="count" id="n-registry"></span></a>
+    <a href="/app/scoreboard" data-nav data-view="scoreboard"><span class="ic">◔</span>Scoreboard</a>
+    <a href="/app/outcomes" data-nav data-view="outcomes"><span class="ic">✝</span>Outcomes<span class="count" id="n-outcomes"></span></a>
+    <a href="/app/receipts" data-nav data-view="receipts"><span class="ic">⧉</span>Receipts</a>
+    <a href="/app/status" data-nav data-view="status"><span class="ic">◉</span>Status</a>
+  </nav>
+  <div class="side-foot">
+    <div class="health" id="health"><span class="live"></span><span>Checking collector…</span></div>
+    <a href="/" class="small muted">Back to the home page</a>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="top">
+    <button class="icon-btn menu" id="menu" aria-label="Open menu" aria-controls="side" aria-expanded="false">Menu</button>
+    <h1 id="title">Overview</h1>
+    <form class="search" id="search" role="search"><label class="sr" for="q">Search tokens</label><input id="q" type="search" placeholder="Search symbol, name or address" autocomplete="off"></form>
+  </header>
+  <main id="view" tabindex="-1"></main>
+</div>
+
+<dialog class="drawer" id="drawer" aria-label="Certificate">
+  <div class="drawer-head"><strong id="drawer-title">Certificate</strong><span><a class="icon-btn" id="drawer-open" href="#">Open full page</a><button class="icon-btn" data-close>Close</button></span></div>
+  <div class="drawer-body" id="drawer-body"></div>
+</dialog>
+
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>
