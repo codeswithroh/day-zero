@@ -4,6 +4,8 @@
 
 Most new tokens on a DEX are dead within a day. A buyer has minutes to decide, and the warnings they get either fire on everything or on nothing. Day Zero reads what CoinMarketCap knows about a token in its first hours, stamps it **RED**, **AMBER** or **GREEN** with the reason and the API field behind each line, and then comes back at 1, 6, 24 and 72 hours to record what actually happened. The scoreboard is public, so you can see whether the stamp is worth anything.
 
+**Live: https://day-zero-teal.vercel.app** (dashboard at [/app](https://day-zero-teal.vercel.app/app))
+
 Built for **Build with CMC: API Hackathon, Round 2** · Track: **Markets and Trading Tools**
 
 ## What it does
@@ -51,6 +53,11 @@ npm test                          # runs offline on real CMC responses in test/f
 ```
 
 Settings (environment variables): `CHAINS` (default `solana`), `DAILY_CREDITS`, `MAX_AGE_HOURS`, `MIN_LIQ_USD`, `TICK_SECONDS`, `PER_TICK_PROBES`, `CHECK_DAILY_CREDITS`, `RESERVE_CREDITS`, `RESERVE_AFTER`, `PORT`, `DB_PATH`.
+
+## Deployment
+
+- **Railway** runs `npm start` (`src/start.ts`): the collector and the API server in one service, sharing a SQLite file on a volume at `/data`. On first boot it restores the database from `SEED_DB_URL` if the volume is empty. Variables: `CMC_API_KEY`, `DB_PATH=/data/dayzero.db`, `SEED_DB_URL`, `CHAINS`.
+- **Vercel** serves `web/` as static pages and forwards `/api/*` to the Railway service through `api/proxy.js` (`ORIGIN_URL`). It deploys on every push to `main`.
 
 ## Layout
 
