@@ -9,8 +9,11 @@ export type DB = DatabaseSync;
 
 export function openDb(path = process.env.DB_PATH ?? "data/dayzero.db"): DB {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
+  // The server and the collector open the same file at the same moment; wait
+  // for the other's schema writes instead of failing with "database is locked".
+  const db = new DatabaseSync(path, { timeout: 15_000 });
   db.exec(`
+    PRAGMA busy_timeout = 15000;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS receipts (
       id TEXT PRIMARY KEY, method TEXT, endpoint TEXT, params TEXT, http INTEGER,
