@@ -13,13 +13,24 @@
 <meta name="theme-color" content="#3861fb">
 <link rel="alternate" type="application/atom+xml" title="Day Zero: new token tags" href="/api/feed.atom">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<script>if (!matchMedia("(prefers-reduced-motion: reduce)").matches) { document.documentElement.classList.add("m"); setTimeout(() => { if (!window.__dz) document.documentElement.classList.remove("m"); }, 4000); }</script>
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/landing.css">
 </head>
 <body>
 
+<div class="mnav" id="mnav" aria-hidden="true">
+  <div class="mnav-in">
+    <a class="mark" href="/" tabindex="-1"><span data-mark></span>Day Zero</a>
+    <div class="mlinks" id="mlinks"><i class="mind" aria-hidden="true"></i><a href="#how" tabindex="-1">How it works</a><a href="#cases" tabindex="-1">Case files</a><a href="#scoreboard" tabindex="-1">Scoreboard</a><a href="#faq" tabindex="-1">FAQ</a></div>
+    <a class="mlive" href="/app/live" tabindex="-1"><span class="live" aria-hidden="true"></span><span id="mnav-live">Live</span></a>
+    <a class="btn primary" href="/app" tabindex="-1">Open dashboard</a>
+  </div>
+</div>
+
 <header class="hero">
   <div class="grid-bg" aria-hidden="true"></div>
+  <div class="spot" aria-hidden="true"></div>
   <nav class="nav wrap" aria-label="Main">
     <a class="mark" href="/" style="--mark-hole:#3861fb"><span data-mark></span>Day Zero</a>
     <div class="links">
@@ -36,10 +47,10 @@
   </nav>
 
   <div class="hero-copy wrap">
-    <a class="pill on-blue" href="/app"><span class="live" aria-hidden="true"></span><span id="live-line">Watching Solana launches live</span></a>
-    <h1 class="display">Know which new tokens<br>will be dead by tomorrow.</h1>
-    <p class="lede">Day Zero reads CoinMarketCap's data on every new token in its first hours and tags it Red, Amber or Green. Then it checks back at 1, 6, 24 and 72 hours and publishes whether it was right.</p>
-    <div class="actions">
+    <a class="pill on-blue hi" href="/app/live" style="--i:0"><span class="live" aria-hidden="true"></span><span class="ticker" id="ticker" aria-live="polite"><span class="tk">Watching Solana launches live</span></span></a>
+    <h1 class="display"><span class="hl" style="--i:1"><span>Know which new tokens</span></span> <span class="hl" style="--i:2"><span>will be dead by tomorrow.</span></span></h1>
+    <p class="lede hi" style="--i:3">Day Zero reads CoinMarketCap's data on every new token in its first hours and tags it Red, Amber or Green. Then it checks back at 1, 6, 24 and 72 hours and publishes whether it was right.</p>
+    <div class="actions hi" style="--i:4">
       <a class="btn" href="/app">See today's tags <span class="arr" data-arrow></span></a>
       <a class="btn primary solid-on-blue" href="/app/check">Tag a token</a>
     </div>
@@ -127,13 +138,13 @@
   </div>
   <div class="window" aria-hidden="true">
     <div class="win-side"><div class="mark small"><span data-mark></span>Day Zero</div><span class="on">Overview</span><span>Registry</span><span>Tag a token</span><span>Scoreboard</span><span>Outcomes</span><span>Receipts</span></div>
-    <div class="win-main"><div class="win-top">Registry<span id="win-count" class="faint"></span></div><table id="win-table"></table></div>
+    <div class="win-main"><div class="win-top">Registry<span id="win-count" class="faint"></span><span class="win-live"><span class="live" aria-hidden="true"></span><span id="win-ago">Live</span></span></div><table id="win-table"></table></div>
   </div>
 </section>
 
 <section class="three wrap" id="api" aria-label="Ways to use it">
   <div class="tcard">
-    <div class="tvis"><div class="mini-form"><div class="seg"><span class="on">Solana</span><span>BSC</span><span>Base</span><span>Ethereum</span></div><div class="field">Paste a token address</div><div class="go">Tag it</div></div></div>
+    <div class="tvis"><div class="mini-form" id="mf"><div class="seg"><i class="seg-ind" aria-hidden="true"></i><span class="on">Solana</span><span>BSC</span><span>Base</span><span>Ethereum</span></div><div class="field" id="mf-field"><span id="mf-text">Paste a token address</span><i class="caret" aria-hidden="true"></i></div><div class="go" id="mf-go"><span id="mf-go-t">Tag it</span><i class="go-bar" aria-hidden="true"></i></div><div class="mf-result" id="mf-result" aria-hidden="true"></div></div></div>
     <h3>Tag any token</h3><p class="muted">Paste an address and get a full certificate in seconds, from four live CoinMarketCap calls.</p>
     <a class="btn" href="/app/check">Tag a token <span class="arr" data-arrow></span></a>
   </div>
@@ -143,10 +154,10 @@
     <a class="btn" href="/app/receipts">Browse receipts <span class="arr" data-arrow></span></a>
   </div>
   <div class="tcard">
-    <div class="tvis"><pre class="code">curl <span class="s">/api/lookup/solana/&lt;address&gt;</span>
+    <div class="tvis term-vis"><div class="term"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>api</span></div><pre class="code" id="term">curl <span class="s">/api/lookup/solana/&lt;address&gt;</span>
 curl <span class="s">/api/events?since=&lt;ms&gt;</span>
 curl <span class="s">/api/scoreboard</span>
-&lt;img src=<span class="s">"/api/badge/…svg"</span>&gt;</pre></div>
+&lt;img src=<span class="s">"/api/badge/…svg"</span>&gt;</pre></div></div>
     <h3>A JSON API for bots and agents</h3><p class="muted">The same tags, outcomes and receipts as plain JSON, plus live badges, an Atom feed and CSV. No key needed to read.</p>
     <a class="btn" href="/docs#api">Read the API docs <span class="arr" data-arrow></span></a>
   </div>
@@ -228,7 +239,7 @@ curl <span class="s">/api/scoreboard</span>
     </div>
     <p class="small faint">Not financial advice. Data from the CoinMarketCap DEX API. Day Zero is an independent project and is not affiliated with CoinMarketCap.</p>
   </div>
-  <div class="giant" aria-hidden="true">day zero</div>
+  <div class="giant" id="giant" aria-hidden="true">day zero</div>
 </footer>
 
 <script type="module" src="/assets/landing.js"></script>
