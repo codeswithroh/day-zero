@@ -13,9 +13,20 @@ export interface Bucket {
   vanished: number;
   alive: number;
   deathRate: number | null;
+  ci: [number, number] | null; // 95% Wilson interval on deathRate
 }
 
-const empty = (): Bucket => ({ n: 0, dead: 0, rugged: 0, died: 0, vanished: 0, alive: 0, deathRate: null });
+const empty = (): Bucket => ({ n: 0, dead: 0, rugged: 0, died: 0, vanished: 0, alive: 0, deathRate: null, ci: null });
+
+// 95% Wilson score interval: honest about small samples, never outside 0..1.
+export function wilson(k: number, n: number, z = 1.96): [number, number] | null {
+  if (!n) return null;
+  const p = k / n;
+  const d = 1 + (z * z) / n;
+  const c = (p + (z * z) / (2 * n)) / d;
+  const h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+  return [Math.max(0, c - h), Math.min(1, c + h)];
+}
 
 function add(b: Bucket, status: string) {
   b.n++;
@@ -25,6 +36,7 @@ function add(b: Bucket, status: string) {
   else b.alive++;
   if (DEAD.has(status)) b.dead++;
   b.deathRate = b.dead / b.n;
+  b.ci = wilson(b.dead, b.n);
 }
 
 export function scoreboard(db: DB) {
@@ -64,13 +76,22 @@ export function scoreboard(db: DB) {
         without.n = withoutN;
         without.dead = withoutDead;
         without.deathRate = withoutN ? withoutDead / withoutN : null;
+        without.ci = wilson(withoutDead, withoutN);
         return { id, example: s.text, with: s.with, without, lift: s.with.deathRate !== null && without.deathRate ? s.with.deathRate / without.deathRate : null };
       })
       .filter((s) => s.with.n >= 3)
       .sort((a, b) => (b.lift ?? 0) - (a.lift ?? 0));
     const red = byVerdict.RED.deathRate;
     const green = byVerdict.GREEN.deathRate;
-    return { label, graded: all.n, all, byVerdict, lift: red !== null && green ? red / green : null, signals };
+    // What a trader following the tags would have got, against buying everything.
+    const R = byVerdict.RED, G = byVerdict.GREEN;
+    const policy = all.n
+      ? {
+          skipRed: { deathsAvoided: all.dead ? R.dead / all.dead : null, survivorsMissed: all.alive ? R.alive / all.alive : null, deathRate: all.n - R.n ? (all.dead - R.dead) / (all.n - R.n) : null },
+          onlyGreen: { deathsAvoided: all.dead ? (all.dead - G.dead) / all.dead : null, survivorsKept: all.alive ? G.alive / all.alive : null, deathRate: G.n ? G.dead / G.n : null },
+        }
+      : null;
+    return { label, graded: all.n, all, byVerdict, lift: red !== null && green ? red / green : null, policy, signals };
   });
 
   const credits = db.prepare(`SELECT COALESCE(SUM(credits),0) c, COUNT(*) calls FROM receipts`).get() as { c: number; calls: number };

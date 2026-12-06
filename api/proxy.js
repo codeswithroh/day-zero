@@ -30,6 +30,7 @@ export default async function handler(req, res) {
     const text = await r.text();
     res.status(r.status);
     res.setHeader("content-type", r.headers.get("content-type") ?? "application/json");
+    for (const h of ["content-disposition", "access-control-allow-origin", "x-content-type-options"]) if (r.headers.get(h)) res.setHeader(h, r.headers.get(h));
     res.setHeader("cache-control", r.ok && req.method === "GET" ? "public, s-maxage=15, stale-while-revalidate=60" : "no-store");
     res.send(text);
   } catch (e) {

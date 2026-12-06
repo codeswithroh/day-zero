@@ -7,6 +7,11 @@
 <meta name="description" content="Day Zero tags every new DEX token Red, Amber or Green in its first hours using CoinMarketCap data, then checks back at 1, 6, 24 and 72 hours and publishes how the calls turned out.">
 <meta property="og:title" content="Day Zero: a birth certificate for every new token">
 <meta property="og:description" content="Tagged in the first hour. Graded in public at 1, 6, 24 and 72 hours. Built on the CoinMarketCap DEX API.">
+<meta property="og:image" content="https://day-zero-teal.vercel.app/assets/og.png">
+<meta property="og:url" content="https://day-zero-teal.vercel.app/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#3861fb">
+<link rel="alternate" type="application/atom+xml" title="Day Zero: new token tags" href="/api/feed.atom">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/base.css">
 <link rel="stylesheet" href="/assets/landing.css">
@@ -21,7 +26,7 @@
       <a href="#how">How it works</a>
       <a href="#cases">Case files</a>
       <a href="#scoreboard">Scoreboard</a>
-      <a href="#api">API</a>
+      <a href="/docs">Docs and API</a>
       <a href="#faq">FAQ</a>
     </div>
     <div class="cta">
@@ -138,12 +143,12 @@
     <a class="btn" href="/app/receipts">Browse receipts <span class="arr" data-arrow></span></a>
   </div>
   <div class="tcard">
-    <div class="tvis"><pre class="code">curl <span class="s">/api/feed?verdict=RED</span>
-curl <span class="s">/api/token/solana/&lt;address&gt;</span>
+    <div class="tvis"><pre class="code">curl <span class="s">/api/lookup/solana/&lt;address&gt;</span>
+curl <span class="s">/api/events?since=&lt;ms&gt;</span>
 curl <span class="s">/api/scoreboard</span>
-curl -X POST <span class="s">/api/check</span></pre></div>
-    <h3>A JSON API for bots and agents</h3><p class="muted">The same tags, outcomes and receipts as plain JSON. No key needed to read.</p>
-    <a class="btn" href="/api/feed?limit=5" target="_blank" rel="noopener">See the feed <span class="arr" data-arrow></span></a>
+&lt;img src=<span class="s">"/api/badge/…svg"</span>&gt;</pre></div>
+    <h3>A JSON API for bots and agents</h3><p class="muted">The same tags, outcomes and receipts as plain JSON, plus live badges, an Atom feed and CSV. No key needed to read.</p>
+    <a class="btn" href="/docs#api">Read the API docs <span class="arr" data-arrow></span></a>
   </div>
 </section>
 
@@ -163,7 +168,7 @@ curl -X POST <span class="s">/api/check</span></pre></div>
 <section class="score wrap" id="scoreboard" aria-labelledby="score-h">
   <div class="sec-head split">
     <div><span class="pill"><span class="dot">✦</span>Scoreboard</span><h2 id="score-h">Is the tag worth anything?</h2></div>
-    <p class="muted" id="score-note">Share of tokens found dead at each follow-up, by tag. Tokens already dead when found are excluded, so they cannot flatter the numbers.</p>
+    <p class="muted" id="score-note">How many tokens were still alive at each follow-up, by the tag they got. Tokens already dead when found are left out, so they cannot flatter the numbers.</p>
   </div>
   <div class="score-body" id="score-body"><div class="skeleton" style="height:260px"></div></div>
 </section>
@@ -215,7 +220,8 @@ curl -X POST <span class="s">/api/check</span></pre></div>
     <div class="foot-top">
       <div><a class="mark" href="/"><span data-mark></span>Day Zero</a><p class="foot-line"><span class="dim">Every new token gets a tag.</span><br>Then we check if we were right.</p></div>
       <div class="foot-cols">
-        <div><span class="faint">Product</span><a href="/app">Dashboard</a><a href="/app/check">Tag a token</a><a href="/app/scoreboard">Scoreboard</a><a href="/app/receipts">Receipts</a></div>
+        <div><span class="faint">Product</span><a href="/app">Dashboard</a><a href="/app/live">Live wire</a><a href="/app/check">Tag a token</a><a href="/app/scoreboard">Scoreboard</a><a href="/app/receipts">Receipts</a></div>
+        <div><span class="faint">Build on it</span><a href="/docs">Docs</a><a href="/docs#rules">The rules</a><a href="/docs#api">JSON API</a><a href="/api/feed.atom">Atom feed</a><a href="/api/export.csv">CSV export</a></div>
         <div><span class="faint">On this page</span><a href="#how">How it works</a><a href="#cases">Case files</a><a href="#faq">FAQ</a></div>
         <div><span class="faint">Built with</span><a href="https://coinmarketcap.com/api/documentation/" target="_blank" rel="noopener">CoinMarketCap API</a><a href="https://dorahacks.io/hackathon/coinmarketcap-api-202611/detail" target="_blank" rel="noopener">Build with CMC hackathon</a></div>
       </div>

@@ -240,7 +240,7 @@
 .foot { border-top: 1px solid var(--line); padding-top: 56px; overflow: hidden; }
 .foot-top { display: grid; grid-template-columns: 1.2fr 1.5fr; gap: 40px; margin-bottom: 48px; }
 .foot-line { font: 400 clamp(26px, 2.8vw, 36px)/1.2 var(--display); letter-spacing: -0.02em; margin: 18px 0 0; }
-.foot-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+.foot-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
 .foot-cols div { display: grid; gap: 10px; align-content: start; font-size: 15px; }
 .foot-cols a { color: var(--ink); }
 .giant { font: 500 clamp(120px, 24vw, 340px)/0.78 var(--display); letter-spacing: -0.06em; color: var(--line-2); text-align: center; margin-top: 24px; white-space: nowrap; user-select: none; transform: translateY(8%); }

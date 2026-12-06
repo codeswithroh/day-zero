@@ -156,3 +156,65 @@ export function judge(f: Facts): Judgement {
   reasons.sort((x, y) => order[x.kind] - order[y.kind] || y.points - x.points);
   return { verdict, risk, reasons, partial, rulesVersion: RULES_VERSION };
 }
+
+// The rule catalog: what the engine above can say, in the order a reader
+// meets it. /api/rules serves this and the docs page renders it; a test fails
+// if judge() ever emits a reason id that is not listed here.
+export interface Rule {
+  id: string; // exact id, or a prefix ending in * for families of security items
+  group: "Contract" | "Holders" | "Liquidity" | "Trading" | "Profile" | "Coverage";
+  kind: Reason["kind"];
+  points: number | string;
+  when: string;
+  field: string;
+}
+
+export const RULES: Rule[] = [
+  { id: "cmc_high_risk", group: "Contract", kind: "hard", points: 100, when: "CMC's own security scan rates the contract high-risk", field: "security/detail securityLevel" },
+  { id: "honeypot", group: "Contract", kind: "hard", points: 100, when: "The scan says holders may be unable to sell", field: "security/detail honeypotStatus" },
+  { id: "mintable", group: "Contract", kind: "hard", points: 100, when: "Mint authority is still live, so supply can be printed", field: "security/detail mintableStatus" },
+  { id: "freezable", group: "Contract", kind: "hard", points: 100, when: "Freeze authority is still live, so holders can be frozen", field: "security/detail freezableStatus" },
+  { id: "tax_high", group: "Contract", kind: "hard", points: 100, when: `Buy or sell tax of ${T.hardTax}% or more`, field: "security/detail extra.buyTax/sellTax" },
+  { id: "tax", group: "Contract", kind: "risk", points: 15, when: `Buy or sell tax of ${T.warnTax}% or more`, field: "security/detail extra.buyTax/sellTax" },
+  { id: "sec_*", group: "Contract", kind: "risk", points: "up to 15 each, 30 in all", when: "Any other item the scan flags. A red-level item is a hard stop; the scan's own 'newly created' flag is ignored", field: "security/detail securityItems" },
+  { id: "sec_clean", group: "Contract", kind: "ok", points: 0, when: "The scan ran and none of its checks hit", field: "security/detail securityItems" },
+  { id: "cluster", group: "Holders", kind: "hard", points: "100, 30 or 15", when: `Wallets funded by one address hold ${T.hardCluster}% or more (hard stop); 10+ such wallets holding 5%+ (a bundle farm, +30); or ${T.warnCluster}%+ (+15)`, field: "holders/list fundingSource + percent" },
+  { id: "top_wallet", group: "Holders", kind: "hard", points: 100, when: `One wallet holds ${T.hardTopWallet}% or more of supply. Pools and contracts are left out`, field: "holders/list percent" },
+  { id: "top10", group: "Holders", kind: "risk", points: "100 or 20", when: `Top 10 wallets hold ${T.hardTop10}%+ (hard stop) or ${T.warnTop10}%+ (+20)`, field: "holders/list percent" },
+  { id: "bundlers", group: "Holders", kind: "risk", points: "100 or 20", when: `Wallets CMC tags as launch bundlers still hold ${T.hardBundler}%+ (hard stop) or ${T.warnBundler}%+ (+20)`, field: "holders/list tags.tag_initial_bundler" },
+  { id: "snipers", group: "Holders", kind: "risk", points: 10, when: `Wallets CMC tags as snipers hold ${T.warnSniper}% or more`, field: "holders/list tags.tag_sniper" },
+  { id: "dev", group: "Holders", kind: "risk", points: 15, when: `The developer's wallet holds ${T.warnDev}% or more`, field: "holders/list tags.tag_dev" },
+  { id: "liq_dead", group: "Liquidity", kind: "risk", points: 40, when: `Under $${T.deadLiq.toLocaleString("en-US")} of liquidity`, field: "token liqUsd" },
+  { id: "liq_thin", group: "Liquidity", kind: "risk", points: 20, when: `Under $${T.thinLiq.toLocaleString("en-US")} of liquidity`, field: "token liqUsd" },
+  { id: "liq", group: "Liquidity", kind: "ok", points: 0, when: `$${T.thinLiq.toLocaleString("en-US")} or more of liquidity`, field: "token liqUsd" },
+  { id: "no_pool", group: "Liquidity", kind: "risk", points: 20, when: "CMC lists no pool for the token", field: "token/pools" },
+  { id: "lp_unlocked", group: "Liquidity", kind: "risk", points: 25, when: "Less than half the LP is locked or burned, so the pool can be pulled", field: "token/pools lr + br" },
+  { id: "lp_unknown", group: "Liquidity", kind: "risk", points: 10, when: "The pool's lock status is not reported", field: "token/pools lr + br" },
+  { id: "lp_locked", group: "Liquidity", kind: "ok", points: 0, when: "Half or more of the LP is locked or burned", field: "token/pools lr + br" },
+  { id: "launchpad", group: "Liquidity", kind: "info", points: 0, when: "Every pool is a launchpad bonding curve: the creator cannot pull it, so the risk is a dump instead", field: "token/pools exn" },
+  { id: "thin_trading", group: "Trading", kind: "risk", points: 10, when: "Fewer than 10 traders in the last hour", field: "token sts[1h].ut" },
+  { id: "exit_rush", group: "Trading", kind: "risk", points: 10, when: "Over 20 sells and three times as many sellers as buyers in the last hour", field: "token sts[1h].sut + but" },
+  { id: "no_links", group: "Profile", kind: "info", points: 5, when: "No website, X or Telegram on record", field: "token web + tw + tg" },
+  { id: "no_security", group: "Coverage", kind: "risk", points: 10, when: "CMC returned no security scan", field: "security/detail" },
+  { id: "sec_pending", group: "Coverage", kind: "risk", points: 10, when: "The scan exists but has not run its checks yet", field: "security/detail securityItems" },
+  { id: "no_holders", group: "Coverage", kind: "risk", points: 10, when: "No holder breakdown, or only pool accounts so far", field: "holders/list" },
+  { id: "too_early", group: "Coverage", kind: "info", points: 0, when: "Would have been Green, but the scan or the holders are missing, so it is held at Amber", field: "security/detail + holders/list" },
+];
+
+export const ruleFor = (id: string) => RULES.find((r) => r.id === id) ?? RULES.find((r) => r.id.endsWith("*") && id.startsWith(r.id.slice(0, -1)));
+
+export const RULEBOOK = {
+  version: RULES_VERSION,
+  thresholds: { red: T.red, amber: T.amber },
+  verdicts: {
+    RED: `Any hard stop, or a risk score of ${T.red} or more`,
+    AMBER: `A risk score of ${T.amber} to ${T.red - 1}, or Green with data still missing`,
+    GREEN: `A risk score under ${T.amber}, with the security scan and holders both read`,
+  },
+  notes: [
+    "Risk points add up and are capped at 100.",
+    "Once a token is listed on centralized exchanges, holder-concentration hard stops become notes: the big wallets are usually exchanges.",
+    "A live tag is never rewritten. When the rules change, old tags keep the rules version they were issued under.",
+  ],
+  rules: RULES,
+};

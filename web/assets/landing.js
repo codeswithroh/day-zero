@@ -1,4 +1,4 @@
-import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, WORD, OUTCOME, ARROW, MARK, certUrl, birthsChart, HORIZONS } from "./common.js";
+import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, WORD, OUTCOME, ARROW, MARK, certUrl, birthsChart, survivalChart, HORIZONS } from "./common.js";
 
 document.querySelectorAll("[data-mark]").forEach((e) => (e.outerHTML = MARK));
 document.querySelectorAll("[data-arrow]").forEach((e) => (e.innerHTML = ARROW));
@@ -104,12 +104,17 @@ $("#rlist").innerHTML = (rcpts ?? []).slice(0, 4).map((r) => `<div><code>${esc(r
 if (sb) {
   const h = firstWithData ?? sb.horizons[0];
   const colors = { RED: "var(--red)", AMBER: "var(--amber)", GREEN: "var(--green)" };
-  const grid = ["RED", "AMBER", "GREEN"].map((v) => `<div class="lab">${chip(v)}</div>${sb.horizons.map((hz) => { const r = hz.byVerdict[v]; return r.n ? `<div class="cell" style="--c:${colors[v]}">${rate(r.deathRate)}<i style="height:${Math.max(2, r.deathRate * 100)}px"></i></div>` : `<div class="cell na">waiting</div>`; }).join("")}`).join("");
-  const lift = sb.horizons.map((x) => x.lift).filter((x) => x != null).pop();
-  $("#score-body").innerHTML = `<div class="score-panel"><h3>Found dead, by tag and follow-up</h3><div class="drate"><span></span>${sb.horizons.map((x) => `<span class="hd">${esc(x.label)}<br><span class="faint">${int(x.graded)} graded</span></span>`).join("")}${grid}</div></div>
-    <div class="score-panel"><h3>${lift != null ? "Red died this many times as often as Green" : "Tagged in the last 24 hours"}</h3>
-      ${lift != null ? `<div class="big-stat">${lift.toFixed(1)}×</div><p class="small muted" style="margin-top:10px">At the ${esc(h.label)} follow-up, ${int(h.graded)} tokens graded.</p>` : `<div class="big-stat">${int(sb.total)}</div><p class="small muted" style="margin:10px 0 14px">Red ${int(sb.births.RED ?? 0)}, Amber ${int(sb.births.AMBER ?? 0)}, Green ${int(sb.births.GREEN ?? 0)}. The first outcomes arrive at the 1-hour follow-up.</p>`}
-      ${overview ? `<div class="births-mini">${birthsChart(overview.births.slice(-12), { height: 120 })}</div>` : ""}</div>`;
+  const lift = h.lift;
+  const P = h.policy;
+  const bar = (label, r, cls, note) => `<div class="pbar"><div class="pbar-l"><span>${label}</span><strong>${r == null ? "–" : `${rate(r)} died`}</strong></div><div class="pbar-t"><i class="${cls}" style="width:${r == null ? 0 : r * 100}%"></i></div><div class="faint small">${note}</div></div>`;
+  $("#score-body").innerHTML = `<div class="score-panel"><h3>Still alive at each follow-up, by tag</h3>${survivalChart(sb.horizons, { height: 300 })}
+      <p class="small faint" style="margin:6px 0 0">Bands are 95% ranges. Each point counts only tokens old enough to reach it, so later points fill in over the coming days.</p></div>
+    <div class="score-panel"><h3>${P ? `If you had followed the tags, at ${esc(h.label)}` : "Tagged so far"}</h3>
+      ${P ? `<div class="pbars">${bar("Bought everything", h.all.deathRate, "all", `${int(h.all.n)} tokens graded`)}${bar("Skipped every Red", P.skipRed.deathRate, "amber", `${rate(P.skipRed.deathsAvoided)} of the deaths avoided`)}${bar("Bought only Greens", P.onlyGreen.deathRate, "green", `${rate(P.onlyGreen.deathsAvoided)} of the deaths avoided, ${rate(P.onlyGreen.survivorsKept)} of survivors kept`)}</div>
+        <p class="small muted" style="margin:18px 0 0">Red died ${lift != null ? `${lift.toFixed(1)}×` : "–"} as often as Green. Most new tokens die whatever their tag; the tag cuts how often you hold one.</p>`
+      : `<div class="big-stat">${int(sb.total)}</div><p class="small muted" style="margin:10px 0 14px">Red ${int(sb.births.RED ?? 0)}, Amber ${int(sb.births.AMBER ?? 0)}, Green ${int(sb.births.GREEN ?? 0)}. The first outcomes arrive at the 1-hour follow-up.</p>${overview ? `<div class="births-mini">${birthsChart(overview.births.slice(-12), { height: 120 })}</div>` : ""}`}
+      <a class="btn" href="/app/scoreboard" style="margin-top:20px">Open the full scoreboard <span class="arr" data-arrow></span></a></div>`;
+  document.querySelectorAll("#score-body [data-arrow]").forEach((e) => (e.innerHTML = ARROW));
 }
 
 /* Honesty: a real receipt */

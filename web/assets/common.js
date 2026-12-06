@@ -147,8 +147,10 @@ export function toast(msg) {
     el = document.createElement("div");
     el.className = "toast";
     el.setAttribute("role", "status");
-    document.body.append(el);
   }
+  // A modal dialog sits in the top layer; a toast outside it would be hidden behind.
+  const host = document.querySelector("dialog[open]") ?? document.body;
+  if (el.parentNode !== host) host.append(el);
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(el._t);
@@ -197,7 +199,7 @@ export function certificate(t) {
     <div>
       <section><h3>Why it got this tag</h3><ul class="reasons">${(t.reasons ?? []).map((r) => `<li><span class="k ${esc(r.kind)}">${esc(KIND[r.kind] ?? r.kind)}${r.points ? ` +${esc(r.points)}` : ""}</span><span>${esc(r.text)}<span class="f">${esc(r.field)}</span></span></li>`).join("")}</ul></section>
       <section><h3>What CoinMarketCap reported at the time</h3><dl class="facts">${facts}</dl></section>
-      <section><h3>Follow-ups</h3><ol class="timeline">${timeline}</ol>${t.source === "check" ? '<p class="small muted" style="margin:12px 0 0">Tagged on request, so it is not graded on the public scoreboard.</p>' : ""}</section>
+      <section><h3>What happened next</h3>${lifeChart(t)}<ol class="timeline">${timeline}</ol>${t.source === "check" ? '<p class="small muted" style="margin:12px 0 0">Tagged on request, so it is not graded on the public scoreboard.</p>' : ""}</section>
       <section><h3>Receipts</h3><p class="small muted">Every number above came from one of these CoinMarketCap responses. Open one to see the raw body.</p><div class="rcpts">${rc}</div>
         <p class="small muted" style="margin:14px 0 0">${esc(t.chain)} <code>${esc(t.address)}</code>${t.explorer ? ` · <a href="${esc(t.explorer)}" target="_blank" rel="noopener">View on explorer</a>` : ""}</p></section>
     </div></div>`;
@@ -234,3 +236,144 @@ export function wireReceipts(root = document) {
     }
   });
 }
+
+/* ---------- Charts ---------- */
+
+const STEPS = [["Tag", 0], ...HORIZONS];
+const ratioLabel = (r) => {
+  if (r === 1) return "0%";
+  if (r > 1) return `+${Math.round((r - 1) * 100).toLocaleString("en-US")}%`;
+  const d = (1 - r) * 100;
+  return `−${d >= 99 && d < 100 ? d.toFixed(1).replace(/\.0$/, "") : Math.round(d)}%`;
+};
+
+// Price and liquidity from the tag through each follow-up, as a share of the
+// value at tag time, on a log scale. The shaded floor is where "died" starts.
+export function lifeChart(t) {
+  const W = 640, H = 230, pad = { l: 58, r: 46, t: 14, b: 40 };
+  const done = Object.fromEntries((t.checks ?? []).map((c) => [c.label, c]));
+  const x = (i) => pad.l + (i * (W - pad.l - pad.r)) / (STEPS.length - 1);
+  const ratio = (v, v0) => (v0 && v != null ? Math.max(0.001, v / v0) : null);
+  const series = (key, v0) => STEPS.map(([label], i) => ({ i, label, r: i === 0 ? (v0 ? 1 : null) : ratio(done[label]?.[key], v0), c: done[label] }));
+  const price = series("price", t.price0);
+  const liq = series("liq", t.liq0);
+  const rs = [...price, ...liq].map((p) => p.r).filter((r) => r != null);
+  const lo = Math.min(0.05, ...rs) * 0.8, hi = Math.max(2, ...rs) * 1.25;
+  const y = (r) => pad.t + ((Math.log10(hi) - Math.log10(r)) / (Math.log10(hi) - Math.log10(lo))) * (H - pad.t - pad.b);
+  // 0% and the death line first; others only where they will not collide.
+  const ticks = [];
+  for (const v of [1, 0.2, 0.01, 10, 0.001, 0.1, 2, 100, 0.5, 5, 1000]) if (v >= lo && v <= hi && ticks.every((u) => Math.abs(y(u) - y(v)) >= 17)) ticks.push(v);
+  const grid = ticks.map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}" class="${v === 1 ? "base" : ""}"/><text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${ratioLabel(v)}</text>`).join("");
+  const zone = `<rect x="${pad.l}" y="${y(0.2)}" width="${W - pad.l - pad.r}" height="${H - pad.b - y(0.2)}" class="zone"/><text x="${W - pad.r - 8}" y="${H - pad.b - 8}" text-anchor="end" class="zone-l">Price down 80%: counted as died</text>`;
+  const path = (pts) => pts.filter((p) => p.r != null).map((p, k) => `${k ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.r).toFixed(1)}`).join("");
+  const now = Date.now();
+  const xl = STEPS.map(([label, d], i) => {
+    const c = done[label];
+    const sub = i === 0 ? (t.certAt ? clock(t.certAt) : "") : c ? OUTCOME[c.status] : t.certAt ? (t.certAt + d > now ? inFuture(t.certAt + d, now) : "due now") : "";
+    return `<text x="${x(i)}" y="${H - 22}" text-anchor="middle" class="xl">${label === "Tag" ? "At tag" : label}</text><text x="${x(i)}" y="${H - 7}" text-anchor="middle" class="xs ${c ? c.status : ""}">${esc(sub)}</text>`;
+  }).join("");
+  const dots = (pts, cls) => pts.filter((p) => p.r != null).map((p) => `<circle cx="${x(p.i)}" cy="${y(p.r)}" r="${p.i ? 4.5 : 3.5}" class="${cls} ${p.c?.status ?? ""}"><title>${p.label === "Tag" ? "At tag" : p.label}: ${cls === "p" ? "price" : "liquidity"} ${ratioLabel(p.r)}</title></circle>`).join("");
+  const graded = (t.checks ?? []).length;
+  const note = graded ? "" : `<text x="${(pad.l + W - pad.r) / 2}" y="${y(1) - 14}" text-anchor="middle" class="note">${t.source === "check" ? "Tagged on request: not followed up" : "The first follow-up is an hour after tagging"}</text>`;
+  return `<figure class="life"><figcaption><span class="lk p">Price</span><span class="lk l">Liquidity</span><span class="faint">change since the tag, log scale</span></figcaption>
+  <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price and liquidity after the tag: ${esc((t.checks ?? []).map((c) => `${c.label} ${OUTCOME[c.status]}`).join(", ") || "no follow-ups yet")}">
+  ${zone}${grid}<path d="${path(liq)}" class="ln l"/><path d="${path(price)}" class="ln p"/>${dots(liq, "l")}${dots(price, "p")}${xl}${note}</svg></figure>`;
+}
+
+// Share of tokens still alive at each follow-up, one line per tag, with the 95% interval as a band.
+export function survivalChart(horizons, { height = 280 } = {}) {
+  const W = 720, H = height, pad = { l: 44, r: 92, t: 16, b: 44 };
+  const x = (i) => pad.l + (i * (W - pad.l - pad.r)) / (STEPS.length - 1);
+  const y = (v) => pad.t + (1 - v) * (H - pad.t - pad.b);
+  const col = { RED: "var(--red)", AMBER: "var(--amber)", GREEN: "var(--green)" };
+  const grid = [0, 0.25, 0.5, 0.75, 1].map((v) => `<line x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 8}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`).join("");
+  const byLabel = Object.fromEntries(horizons.map((h) => [h.label, h]));
+  const ends = [];
+  const lines = ["GREEN", "AMBER", "RED"].map((v) => {
+    const pts = [{ i: 0, a: 1, lo: 1, hi: 1 }];
+    HORIZONS.forEach(([label], k) => {
+      const b = byLabel[label]?.byVerdict?.[v];
+      if (b?.n) pts.push({ i: k + 1, a: b.alive / b.n, lo: 1 - b.ci[1], hi: 1 - b.ci[0], n: b.n });
+    });
+    if (pts.length < 2) return "";
+    const band = `${pts.map((p) => `${x(p.i)},${y(p.hi)}`).join(" ")} ${pts.slice().reverse().map((p) => `${x(p.i)},${y(p.lo)}`).join(" ")}`;
+    const last = pts[pts.length - 1];
+    ends.push({ v, y: y(last.a), x: x(last.i), a: last.a });
+    return `<polygon points="${band}" fill="${col[v]}" opacity="0.13"/><path d="${pts.map((p, k) => `${k ? "L" : "M"}${x(p.i)},${y(p.a)}`).join("")}" fill="none" stroke="${col[v]}" stroke-width="2.5" stroke-linejoin="round"/>${pts.slice(1).map((p) => `<circle cx="${x(p.i)}" cy="${y(p.a)}" r="4" fill="${col[v]}"><title>${WORD[v]} at ${STEPS[p.i][0]}: ${rate(p.a)} alive of ${p.n} (95% range ${rate(p.lo)} to ${rate(p.hi)})</title></circle>`).join("")}`;
+  }).join("");
+  // keep end labels from colliding
+  ends.sort((a, b) => a.y - b.y).forEach((e, k, arr) => { if (k && e.y - arr[k - 1].y < 16) e.y = arr[k - 1].y + 16; });
+  const labels = ends.map((e) => `<text x="${e.x + 10}" y="${e.y + 4}" class="end" fill="${col[e.v]}">${WORD[e.v]} ${rate(e.a)}</text>`).join("");
+  const xl = STEPS.map(([label], i) => {
+    const h = byLabel[label];
+    return `<text x="${x(i)}" y="${H - 24}" text-anchor="middle" class="xl">${i ? label : "At tag"}</text><text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="xs">${i ? (h?.graded ? `${int(h.graded)} graded` : "not yet") : ""}</text>`;
+  }).join("");
+  return `<svg class="chart survival" viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of tokens still alive at each follow-up, by tag">${grid}${lines}${labels}${xl}</svg>`;
+}
+
+// "92%" with its 95% interval underneath when the sample is small enough for it to matter.
+export const rateCi = (b) => (b?.n ? `${rate(b.deathRate)}<small class="ci">${rate(b.ci[0])}–${rate(b.ci[1])}</small>` : "–");
+
+/* ---------- Watchlist (this browser only) ---------- */
+const WKEY = "dz.watch";
+export const watch = {
+  list: () => { try { return JSON.parse(localStorage.getItem(WKEY) ?? "[]"); } catch { return []; } },
+  has: (id) => watch.list().includes(id),
+  toggle(id) {
+    const l = watch.list();
+    const on = !l.includes(id);
+    localStorage.setItem(WKEY, JSON.stringify(on ? [id, ...l].slice(0, 50) : l.filter((x) => x !== id)));
+    dispatchEvent(new CustomEvent("watch-change", { detail: { id, on } }));
+    return on;
+  },
+};
+const STAR = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.3l-4.6 2.5.9-5.2L2.5 8l5.2-.7z"/></svg>`;
+export const starBtn = (t) => {
+  const id = `${t.chain}:${t.address}`;
+  const on = watch.has(id);
+  return `<button type="button" class="star${on ? " on" : ""}" data-watch="${esc(id)}" aria-pressed="${on}">${STAR}<span>${on ? "Watching" : "Watch"}</span></button>`;
+};
+export function wireStars(root = document) {
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-watch]");
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const on = watch.toggle(b.dataset.watch);
+    document.querySelectorAll(`[data-watch="${CSS.escape(b.dataset.watch)}"]`).forEach((x) => {
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-pressed", on);
+      x.querySelector("span").textContent = on ? "Watching" : "Watch";
+    });
+    toast(on ? "Added to your watchlist. You will see each follow-up as it lands." : "Removed from your watchlist");
+  });
+}
+
+/* ---------- Embeds ---------- */
+export function embedBlock(t) {
+  const site = location.origin;
+  const page = `${site}${certUrl(t)}`;
+  const badge = `${site}/api/badge/${encodeURIComponent(t.chain)}/${encodeURIComponent(t.address)}.svg`;
+  const snippets = [
+    ["Markdown", `[![Day Zero tag for ${t.symbol}](${badge})](${page})`],
+    ["HTML", `<a href="${page}"><img src="${badge}" alt="Day Zero tag for ${t.symbol}" width="320" height="56"></a>`],
+    ["JSON", `${site}/api/lookup/${encodeURIComponent(t.chain)}/${encodeURIComponent(t.address)}`],
+  ];
+  return `<section class="embed"><h3>Share or embed</h3><p class="small muted">The badge updates itself as follow-ups land. Paste it into a README, a Notion page or a community post.</p>
+    <a href="${esc(page)}" class="badge-prev"><img src="${esc(badge)}" alt="Day Zero badge for ${esc(t.symbol)}" width="320" height="56"></a>
+    <div class="snips">${snippets.map(([k, v]) => `<div class="snip"><span class="faint small">${k}</span><code>${esc(v)}</code><button type="button" class="icon-btn" data-copy="${esc(v)}">Copy</button></div>`).join("")}</div></section>`;
+}
+export function wireCopy(root = document) {
+  root.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1600); } catch { toast("Select the text to copy it"); }
+  });
+}
+
+/* ---------- Theme ---------- */
+export const theme = {
+  get: () => document.documentElement.dataset.theme ?? "light",
+  set(v) { document.documentElement.dataset.theme = v; localStorage.setItem("dz.theme", v); dispatchEvent(new CustomEvent("theme-change")); },
+  toggle() { theme.set(theme.get() === "dark" ? "light" : "dark"); },
+};
