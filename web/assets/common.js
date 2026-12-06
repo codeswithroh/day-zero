@@ -191,7 +191,7 @@ export function certificate(t) {
     const c = done[label];
     if (!c) return `<li><b>${label}</b>${t.certAt ? esc(t.certAt + d > Date.now() ? `Due ${inFuture(t.certAt + d)}` : "Due now") : "–"}</li>`;
     const move = t.price0 && c.price != null ? c.price / t.price0 - 1 : null;
-    return `<li class="done"><b>${label}</b>${chip(c.status)}<div class="tabular" style="margin-top:8px">Price <span class="${move < 0 ? "down" : "up"}">${esc(pct(move))}</span><br>Liquidity ${esc(usd(c.liq))}</div>${c.receipt_id ? `<button class="rcpt" data-receipt="${esc(c.receipt_id)}" style="margin-top:8px">${esc(c.receipt_id)}</button>` : ""}</li>`;
+    return `<li class="done"><b>${label}</b>${chip(c.status)}<div class="tabular" style="margin-top:8px">Price <span class="${move < 0 ? "down" : "up"}">${esc(pct(move))}</span><br>Liquidity ${esc(usd(c.liq))}${c.solMove != null ? `<br><span class="faint">SOL ${esc(pct(c.solMove, 1))}</span>` : ""}</div>${c.receipt_id ? `<button class="rcpt" data-receipt="${esc(c.receipt_id)}" style="margin-top:8px">${esc(c.receipt_id)}</button>` : ""}</li>`;
   }).join("");
   const rc = (t.receipts ?? []).map((r) => `<button class="rcpt" data-receipt="${esc(r.id)}">${esc(r.id)}<span>${esc(r.endpoint.replace("/v1/dex/", ""))}${r.errorCode && r.errorCode !== "0" ? ` · error ${esc(r.errorCode)}` : ""}</span></button>`).join("");
   return `<div class="cert">
@@ -199,7 +199,9 @@ export function certificate(t) {
     <div>
       <section><h3>Why it got this tag</h3><ul class="reasons">${(t.reasons ?? []).map((r) => `<li><span class="k ${esc(r.kind)}">${esc(KIND[r.kind] ?? r.kind)}${r.points ? ` +${esc(r.points)}` : ""}</span><span>${esc(r.text)}<span class="f">${esc(r.field)}</span></span></li>`).join("")}</ul></section>
       <section><h3>What CoinMarketCap reported at the time</h3><dl class="facts">${facts}</dl></section>
+      ${t.weather ? marketAt(t) : ""}
       <section><h3>What happened next</h3>${lifeChart(t)}<ol class="timeline">${timeline}</ol>${t.source === "check" ? '<p class="small muted" style="margin:12px 0 0">Tagged on request, so it is not graded on the public scoreboard.</p>' : ""}</section>
+      ${t.forensics ? autopsy(t) : ""}
       <section><h3>Receipts</h3><p class="small muted">Every number above came from one of these CoinMarketCap responses. Open one to see the raw body.</p><div class="rcpts">${rc}</div>
         <p class="small muted" style="margin:14px 0 0">${esc(t.chain)} <code>${esc(t.address)}</code>${t.explorer ? ` · <a href="${esc(t.explorer)}" target="_blank" rel="noopener">View on explorer</a>` : ""}</p></section>
     </div></div>`;
@@ -275,9 +277,18 @@ export function lifeChart(t) {
   const dots = (pts, cls) => pts.filter((p) => p.r != null).map((p) => `<circle cx="${x(p.i)}" cy="${y(p.r)}" r="${p.i ? 4.5 : 3.5}" class="${cls} ${p.c?.status ?? ""}"><title>${p.label === "Tag" ? "At tag" : p.label}: ${cls === "p" ? "price" : "liquidity"} ${ratioLabel(p.r)}</title></circle>`).join("");
   const graded = (t.checks ?? []).length;
   const note = graded ? "" : `<text x="${(pad.l + W - pad.r) / 2}" y="${y(1) - 14}" text-anchor="middle" class="note">${t.source === "check" ? "Tagged on request: not followed up" : "The first follow-up is an hour after tagging"}</text>`;
-  return `<figure class="life"><figcaption><span class="lk p">Price</span><span class="lk l">Liquidity</span><span class="faint">change since the tag, log scale</span></figcaption>
+  // The liquidity pull from the autopsy, placed between the tag and the 1h check.
+  const pl = t.forensics?.pull;
+  let pullMark = "";
+  if (pl && t.certAt && pl.at > t.certAt && pl.at < t.certAt + 3600e3) {
+    const px = x((pl.at - t.certAt) / 3600e3);
+    pullMark = `<g class="pullm"><line x1="${px}" x2="${px}" y1="${pad.t}" y2="${H - pad.b}"/><text x="${px + 6}" y="${pad.t + 12}">${pl.byCreator ? "Creator" : "A wallet"} pulled ${esc(usd(pl.usd))}</text></g>`;
+  } else if (pl && t.certAt && pl.at <= t.certAt) {
+    pullMark = `<g class="pullm"><text x="${pad.l + 6}" y="${pad.t + 12}">Liquidity was pulled before the tag</text></g>`;
+  }
+  return `<figure class="life"><figcaption><span class="lk p">Price</span><span class="lk l">Liquidity</span>${pullMark ? '<span class="lk pull">Pool pulled</span>' : ""}<span class="faint">change since the tag, log scale</span></figcaption>
   <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price and liquidity after the tag: ${esc((t.checks ?? []).map((c) => `${c.label} ${OUTCOME[c.status]}`).join(", ") || "no follow-ups yet")}">
-  ${zone}${grid}<path d="${path(liq)}" class="ln l"/><path d="${path(price)}" class="ln p"/>${dots(liq, "l")}${dots(price, "p")}${xl}${note}</svg></figure>`;
+  ${zone}${grid}<path d="${path(liq)}" class="ln l"/><path d="${path(price)}" class="ln p"/>${pullMark}${dots(liq, "l")}${dots(price, "p")}${xl}${note}</svg></figure>`;
 }
 
 // Share of tokens still alive at each follow-up, one line per tag, with the 95% interval as a band.
@@ -377,3 +388,76 @@ export const theme = {
   set(v) { document.documentElement.dataset.theme = v; localStorage.setItem("dz.theme", v); dispatchEvent(new CustomEvent("theme-change")); },
   toggle() { theme.set(theme.get() === "dark" ? "light" : "dark"); },
 };
+
+/* ---------- Market at tag time and the autopsy: both read from CoinMarketCap ---------- */
+export const moodClass = (label) => (label ?? "").toLowerCase().replace(/\s+/g, "-");
+export function fngDial(v, size = 64) {
+  const r = size / 2 - 5, c = size / 2, a0 = Math.PI, a = Math.PI * (1 - Math.max(0, Math.min(100, v ?? 0)) / 100);
+  const pt = (ang) => `${(c + r * Math.cos(ang)).toFixed(1)},${(c - r * Math.sin(ang)).toFixed(1)}`;
+  return `<svg class="dial" viewBox="0 0 ${size} ${size / 2 + 6}" aria-hidden="true"><path d="M${pt(a0)}A${r},${r} 0 0 1 ${pt(0)}" class="track"/><path d="M${pt(a0)}A${r},${r} 0 0 1 ${pt(a)}" class="fill" pathLength="1"/><circle cx="${pt(a).split(",")[0]}" cy="${pt(a).split(",")[1]}" r="3.5" class="knob"/></svg>`;
+}
+export function marketAt(t) {
+  const w = t.weather;
+  const bits = [
+    `<div class="mk-main ${moodClass(w.fngLabel)}">${fngDial(w.fng)}<div><b class="num">${esc(w.fng ?? "–")}</b><span>${esc(w.fngLabel ?? "")}</span></div></div>`,
+    w.alt != null ? `<div><dt>Altcoin season</dt><dd class="num">${esc(w.alt)} / 100</dd></div>` : "",
+    w.sol != null ? `<div><dt>SOL</dt><dd class="num">${esc(usd(w.sol))} <span class="${w.solChange < 0 ? "down" : "up"}">${esc(pct((w.solChange ?? 0) / 100, 1))}</span></dd></div>` : "",
+    w.mcap != null ? `<div><dt>Crypto market cap</dt><dd class="num">${esc(usd(w.mcap))}</dd></div>` : "",
+    w.btcDom != null ? `<div><dt>BTC dominance</dt><dd class="num">${esc(w.btcDom.toFixed(1))}%</dd></div>` : "",
+  ].join("");
+  return `<section><h3>The market when it was tagged</h3><p class="small muted">CoinMarketCap's Fear and Greed index${w.kind === "daily" ? " for that day" : " that hour"}${w.alt != null ? ", altcoin season index, global metrics and SOL quote" : ""}. A token that falls with the whole market is not the same as one that falls alone.</p>
+    <dl class="market">${bits}</dl><div class="rcpts">${(w.receipts ?? []).map((id) => `<button class="rcpt" data-receipt="${esc(id)}">${esc(id)}</button>`).join("")}</div></section>`;
+}
+const link = (tpl, v, text) => (tpl && v ? `<a href="${esc(tpl.replace("%s", v))}" target="_blank" rel="noopener">${text}</a>` : text);
+const mins = (m) => (m == null ? "–" : m < 1 ? `${Math.round(m * 60)} s` : m < 120 ? `${m < 10 ? m.toFixed(1).replace(/\.0$/, "") : Math.round(m)} min` : `${(m / 60).toFixed(1)} h`);
+export { mins };
+
+// Every liquidity add and remove after launch, on a minutes axis, with the tag and the creator's sells.
+export function autopsyChart(t) {
+  const f = t.forensics, ev = f.liquidity.events.filter((e) => e.min != null);
+  const sells = []; // swaps are summarised server-side; the first sell is enough to mark
+  if (f.creator_?.firstSellMin != null) sells.push(f.creator_.firstSellMin);
+  const tagMin = t.ageAtCertMin;
+  const maxMin = Math.max(10, tagMin ?? 0, ...ev.map((e) => e.min), ...sells) * 1.08;
+  const W = 640, H = 190, pad = { l: 14, r: 14, t: 22, b: 30 }, mid = 100;
+  const x = (m) => pad.l + (Math.log1p(m) / Math.log1p(maxMin)) * (W - pad.l - pad.r);
+  const top = Math.max(1, ...ev.map((e) => e.usd));
+  const hgt = (u) => 6 + (Math.sqrt(u) / Math.sqrt(top)) * 52;
+  const bars = ev.map((e) => {
+    const h = hgt(e.usd), cx = x(e.min).toFixed(1);
+    const y = e.kind === "add" ? mid - h : mid;
+    return `<a href="${esc((t.txUrl ?? "").replace("%s", e.tx))}" target="_blank" rel="noopener"><rect x="${cx - 4}" y="${y}" width="8" height="${h}" rx="2" class="ev ${e.kind}${e.byCreator ? " cr" : ""}"><title>${e.kind === "add" ? "Added" : "Removed"} ${usd(e.usd)} at ${mins(e.min)}${e.byCreator ? " by the creator" : ""} on ${e.dex}</title></rect></a>`;
+  }).join("");
+  const tickMins = [0, 1, 5, 15, 30, 60, 180, 360].filter((m) => m <= maxMin / 1.08);
+  const endMin = Math.round(maxMin / 1.08);
+  if (x(endMin) - x(tickMins.at(-1)) > 50) tickMins.push(endMin);
+  const ticks = tickMins.map((m) => `<line x1="${x(m)}" x2="${x(m)}" y1="${mid - 3}" y2="${mid + 3}" class="tk"/><text x="${x(m)}" y="${H - 10}" text-anchor="middle">${m === 0 ? "Launch" : mins(m)}</text>`).join("");
+  const tagL = tagMin != null ? `<g class="tagm"><line x1="${x(tagMin)}" x2="${x(tagMin)}" y1="${pad.t - 4}" y2="${H - pad.b}"/><text x="${x(tagMin) + (x(tagMin) > W * 0.7 ? -5 : 5)}" y="${pad.t - 8}" text-anchor="${x(tagMin) > W * 0.7 ? "end" : "start"}">Day Zero tagged it ${t.verdict ? WORD[t.verdict] : ""}</text></g>` : "";
+  const sellL = sells.map((m) => `<g class="sellm"><circle cx="${x(m)}" cy="${mid}" r="5"/><title>Creator's first sell at ${mins(m)}</title></g>`).join("");
+  return `<figure class="autopsy-chart"><figcaption><span class="lk add">Liquidity added</span><span class="lk rem">Liquidity removed</span><span class="lk cr">By the creator</span>${sells.length ? '<span class="lk sell">Creator first sold</span>' : ""}<span class="faint">minutes after launch, log scale; each bar opens its transaction</span></figcaption>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.headline)}"><line x1="${pad.l}" x2="${W - pad.r}" y1="${mid}" y2="${mid}" class="axis"/>${ticks}${tagL}${bars}${sellL}</svg></figure>`;
+}
+
+export function autopsy(t) {
+  const f = t.forensics, c = f.creator_, L = f.liquidity;
+  const fact = (k, v) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`;
+  const facts = [
+    fact("Creator wallet", f.creator ? link(t.walletUrl, f.creator, `<code>${esc(f.creator.slice(0, 4))}…${esc(f.creator.slice(-4))}</code>`) : "unknown"),
+    fact("Liquidity added", esc(usd(L.added)) + (L.byCreatorAdded ? `<small class="faint"> ${esc(usd(L.byCreatorAdded))} by creator</small>` : "")),
+    fact("Liquidity removed", `<span class="${L.removed ? "down" : ""}">${esc(usd(L.removed))}</span>` + (L.byCreatorRemoved ? `<small class="faint"> ${esc(usd(L.byCreatorRemoved))} by creator</small>` : "")),
+    fact("Liquidity now", esc(usd(L.nowUsd))),
+    fact("Creator sold", c ? `${esc(usd(c.sellUsd))}<small class="faint"> in ${int(c.sells)} sell${c.sells === 1 ? "" : "s"}${c.swapsTruncated ? "+" : ""}</small>` : "–"),
+    fact("Creator bought", c ? `${esc(usd(c.buyUsd))}<small class="faint"> in ${int(c.buys)} buy${c.buys === 1 ? "" : "s"}</small>` : "–"),
+    fact("Creator came out", c ? `<span class="${c.net > 0 ? "down" : ""}">${c.net > 0 ? "ahead " : "behind "}${esc(usd(Math.abs(c.net)))}</span>` : "–"),
+    fact("Creator holds now", c ? (c.holdsPct == null ? "nothing" : `${esc(c.holdsPct.toFixed(2))}%`) : "–"),
+    fact("Sold before the tag", c ? (c.soldBeforeTag ? `<span class="down">yes, ${esc(usd(c.soldBeforeTagUsd))}</span>` : "no") : "–"),
+    fact("Holders", esc(int(f.holders))),
+  ].join("");
+  const rows = L.events.slice(0, 12).map((e) => `<tr><td class="num">${esc(mins(e.min))}</td><td><span class="evk ${e.kind}">${e.kind === "add" ? "Added" : "Removed"}</span></td><td class="r num">${esc(usd(e.usd))}</td><td>${esc(e.dex)}</td><td>${e.byCreator ? '<b class="crb">Creator</b>' : link(t.walletUrl, e.wallet, `<code>${esc(e.wallet.slice(0, 4))}…</code>`)}</td><td>${link(t.txUrl, e.tx, "Transaction")}</td></tr>`).join("");
+  return `<section class="autopsy"><h3>Autopsy</h3><p class="headline">${esc(f.headline)}</p>
+    ${L.events.length ? autopsyChart(t) : ""}
+    <dl class="facts">${facts}</dl>
+    ${rows ? `<div class="table-wrap"><table class="t compact"><thead><tr><th>After launch</th><th>Event</th><th class="r">USD</th><th>Venue</th><th>Wallet</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${L.events.length > 12 ? `<p class="small faint">${int(L.events.length - 12)} more events in the receipt.</p>` : ""}` : ""}
+    <p class="small muted" style="margin:12px 0 6px">Read from CoinMarketCap's liquidity changes, the creator's own swaps (transactions filtered by maker), the creator's holding and the holder count${f.missing?.length ? `. Not available: ${esc(f.missing.join(", "))}` : ""}.</p>
+    <div class="rcpts">${(f.receipts ?? []).map((r) => `<button class="rcpt" data-receipt="${esc(r.id)}">${esc(r.id)}<span>${esc(r.endpoint.replace("/v1/dex/", ""))}</span></button>`).join("")}</div></section>`;
+}

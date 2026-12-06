@@ -11,6 +11,8 @@ export interface Chain {
   platformId: number;
   quote: string;
   explorer: string; // %s = address
+  tx: string; // %s = transaction hash
+  wallet: string; // %s = wallet address
 }
 
 export const CHAINS: Record<ChainKey, Chain> = {
@@ -21,6 +23,8 @@ export const CHAINS: Record<ChainKey, Chain> = {
     platformId: 16,
     quote: "So11111111111111111111111111111111111111112",
     explorer: "https://solscan.io/token/%s",
+    tx: "https://solscan.io/tx/%s",
+    wallet: "https://solscan.io/account/%s",
   },
   bsc: {
     key: "bsc",
@@ -29,6 +33,8 @@ export const CHAINS: Record<ChainKey, Chain> = {
     platformId: 14,
     quote: "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
     explorer: "https://bscscan.com/token/%s",
+    tx: "https://bscscan.com/tx/%s",
+    wallet: "https://bscscan.com/address/%s",
   },
   base: {
     key: "base",
@@ -37,6 +43,8 @@ export const CHAINS: Record<ChainKey, Chain> = {
     platformId: 199,
     quote: "0x4200000000000000000000000000000000000006",
     explorer: "https://basescan.org/token/%s",
+    tx: "https://basescan.org/tx/%s",
+    wallet: "https://basescan.org/address/%s",
   },
   ethereum: {
     key: "ethereum",
@@ -45,6 +53,8 @@ export const CHAINS: Record<ChainKey, Chain> = {
     platformId: 1,
     quote: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
     explorer: "https://etherscan.io/token/%s",
+    tx: "https://etherscan.io/tx/%s",
+    wallet: "https://etherscan.io/address/%s",
   },
 };
 

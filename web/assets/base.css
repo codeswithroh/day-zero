@@ -304,3 +304,54 @@ dialog.drawer[open] { animation: drawer 0.2s ease-out; }
 [data-theme="dark"] .tag { --white: #ffffff; --ink: #0d1421; --ink-2: #58667e; --line: #e6eaf0; --line-2: #eff2f5; --bg: #f8fafd; --dead: #0d1421; --green-ink: #0e8a5b; --green-wash: #e8f8f1; color: var(--ink); }
 [data-theme="dark"] .tag-wrap.on-light .string { background: linear-gradient(to bottom, rgba(91, 124, 255, 0), rgba(91, 124, 255, 0.5)); }
 [data-theme="dark"] .life circle.p { stroke: var(--white); }
+
+/* ---------- Autopsy, market at tag, pull marker (certificates everywhere) ---------- */
+.life .lk.pull::before { border-top: 2px solid var(--red); }
+.pullm line { stroke: var(--red); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.pullm text { fill: var(--red-ink); font-size: 11.5px; font-weight: 600; }
+.autopsy .headline { font: 500 21px/1.35 var(--display); letter-spacing: -0.01em; margin: 0 0 16px; max-width: 60ch; text-wrap: pretty; }
+.autopsy .facts { margin-bottom: 14px; }
+.autopsy .facts small { display: block; font: 400 12px var(--body); }
+.autopsy-chart { margin: 0 0 16px; }
+.autopsy-chart figcaption { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+.autopsy-chart .lk::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: var(--green); }
+.autopsy-chart .lk.rem::before { background: var(--red); }
+.autopsy-chart .lk.cr::before { background: transparent; outline: 2px solid var(--ink); outline-offset: -2px; }
+.autopsy-chart .lk.sell::before { border-radius: 50%; background: var(--amber); }
+.autopsy-chart svg { width: 100%; height: auto; overflow: visible; }
+.autopsy-chart text { font-size: 11px; fill: var(--ink-3); }
+.autopsy-chart .axis { stroke: var(--line); }
+.autopsy-chart .tk { stroke: var(--ink-3); }
+.autopsy-chart .ev.add { fill: var(--green); }
+.autopsy-chart .ev.remove { fill: var(--red); }
+.autopsy-chart .ev.cr { stroke: var(--ink); stroke-width: 2; }
+.autopsy-chart a:hover .ev { opacity: 0.75; }
+.autopsy-chart .tagm line { stroke: var(--blue); stroke-width: 1.5; }
+.autopsy-chart .tagm text { fill: var(--blue); font-weight: 600; }
+.autopsy-chart .sellm circle { fill: var(--amber); stroke: var(--white); stroke-width: 2; }
+.evk { font-size: 12.5px; font-weight: 600; }
+.evk.add { color: var(--green-ink); }
+.evk.remove { color: var(--red-ink); }
+.crb { font-size: 12.5px; color: var(--red-ink); }
+.market { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line-2); border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; margin: 0 0 12px; }
+.market > div { background: var(--white); padding: 12px; flex: 1 1 140px; }
+.market dt { font-size: 12px; color: var(--ink-2); }
+.market dd { margin: 2px 0 0; font: 500 17px/1.3 var(--display); }
+.market dd span { font: 500 12.5px var(--body); }
+.mk-main { display: flex; gap: 10px; align-items: center; }
+.mk-main b { display: block; font: 500 24px/1 var(--display); }
+.mk-main span { font-size: 12.5px; color: var(--ink-2); }
+.dial { width: 64px; height: auto; overflow: visible; }
+.dial .track { fill: none; stroke: var(--line); stroke-width: 7; stroke-linecap: round; }
+.dial .fill { fill: none; stroke: var(--mood, var(--blue)); stroke-width: 7; stroke-linecap: round; }
+.dial .knob { fill: var(--white); stroke: var(--mood, var(--blue)); stroke-width: 2.5; }
+.extreme-fear { --mood: var(--red); }
+.fear { --mood: #f07a3a; }
+.neutral { --mood: var(--amber); }
+.greed { --mood: #7fcf4a; }
+.extreme-greed { --mood: var(--green); }
+.autopsy table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 4px; }
+.autopsy th { text-align: left; font-weight: 500; font-size: 12px; color: var(--ink-2); padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.autopsy td { padding: 7px 8px; border-bottom: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
+.autopsy .r { text-align: right; }
+.autopsy .table-wrap { overflow-x: auto; }

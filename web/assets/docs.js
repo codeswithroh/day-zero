@@ -26,11 +26,15 @@ $("#rulebook").innerHTML = `<p class="small muted">Rules version <code>${esc(rul
 /* API reference */
 const E = [
   { m: "GET", p: `/api/lookup/${ref}`, show: "/api/lookup/:chain/:address", d: "The stored tag for one token, compact, for bots. 404 with tagged: false if Day Zero has not seen it. Never calls CMC." },
-  { m: "GET", p: `/api/token/${ref}`, show: "/api/token/:chain/:address", d: "The full certificate: every fact, every reason with its CMC field, every follow-up and the receipt ids behind them." },
+  { m: "GET", p: `/api/token/${ref}`, show: "/api/token/:chain/:address", d: "The full certificate: every fact, every reason with its CMC field, every follow-up and the receipt ids behind them, plus the autopsy and the market reading at tag time when they exist." },
   { m: "GET", p: "/api/feed?limit=3", show: "/api/feed", d: "Latest live tags, newest first.", q: [["verdict", "RED, AMBER or GREEN"], ["q", "symbol, name or exact address"], ["limit", "up to 200, default 60"], ["offset", "for paging"]] },
   { m: "GET", p: `/api/events?since=${Date.now() - 3600e3}`, show: "/api/events?since=ms", d: "New tags and new follow-ups since a moment. Poll it with the returned now as the next since; the dashboard's Live view does exactly that.", q: [["since", "milliseconds since epoch; at most 24 hours back"]] },
   { m: "GET", p: `/api/tokens?ids=${ex.chain}:${ex.address}`, show: "/api/tokens?ids=chain:address,…", d: "Up to 50 certificates in one call, with their follow-ups. Used by the watchlist." },
   { m: "GET", p: "/api/scoreboard", show: "/api/scoreboard", d: "How the calls turned out at each horizon: counts, death rates with 95% intervals, what following the tags would have done, and which signals predicted death." },
+  { m: "GET", p: "/api/autopsies?limit=2", show: "/api/autopsies", d: "Autopsies, newest first: who added and pulled liquidity, what the creator sold and still holds, and how many holders the token reached. Read from four CMC endpoints after each 1-hour check.", q: [["limit", "up to 200, default 60"], ["offset", "for paging"]] },
+  { m: "GET", p: "/api/study", show: "/api/study", d: "The creator study across every autopsy: how many rugs the creator pulled, the median minutes to the pull, death rates by what the creator did, and death rates by the market mood at tag time." },
+  { m: "GET", p: "/api/weather?hours=24", show: "/api/weather", d: "CoinMarketCap's Fear and Greed, altcoin season, global metrics and SOL, read hourly; the latest reading and its history.", q: [["hours", "how far back, up to 744"]] },
+  { m: "GET", p: "/api/cmc", show: "/api/cmc", d: "Every CoinMarketCap endpoint Day Zero uses, what it powers, what would be missing without it, and live call counts from the stored receipts." },
   { m: "GET", p: "/api/rules", show: "/api/rules", d: "The rule catalog on this page, as JSON." },
   { m: "GET", p: "/api/receipts?limit=2", show: "/api/receipts", d: "The newest stored CoinMarketCap responses, without bodies.", q: [["endpoint", "e.g. /v1/dex/token"], ["limit", "up to 300"]] },
   { m: "GET", p: "/api/status", show: "/api/status", d: "Collector health, credits spent today and this month, and which endpoints this plan allows." },

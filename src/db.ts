@@ -38,6 +38,14 @@ export function openDb(path = process.env.DB_PATH ?? "data/dayzero.db"): DB {
       price REAL, liq REAL, mcap REAL, status TEXT, receipt_id TEXT,
       PRIMARY KEY (chain, address, label)
     );
+    -- autopsies: a token's first hours rebuilt from CMC after its 1-hour check
+    CREATE TABLE IF NOT EXISTS forensics (
+      chain TEXT, address TEXT, at INTEGER, data TEXT, receipt_ids TEXT,
+      PRIMARY KEY (chain, address)
+    );
+    CREATE INDEX IF NOT EXISTS forensics_at ON forensics(at);
+    -- market weather: hourly readings, plus daily Fear and Greed history
+    CREATE TABLE IF NOT EXISTS weather (at INTEGER PRIMARY KEY, kind TEXT, data TEXT);
   `);
   return db;
 }

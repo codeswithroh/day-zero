@@ -27,6 +27,9 @@ import { births, cases, deaths, receipts, status } from "./insights.ts";
 import { keyInfo, allowanceSoFar, type KeyInfo } from "./budget.ts";
 import { RULEBOOK } from "./verdict.ts";
 import { badgeSvg, atomFeed, exportCsv, certLink, type TagRow } from "./publish.ts";
+import { forensicsOf, autopsyList, study } from "./forensics.ts";
+import { weatherAt, latestWeather, weatherHistory, moodStudy } from "./weather.ts";
+import { cmcMap } from "./cmcmap.ts";
 
 const db = openDb();
 const cmc = process.env.CMC_API_KEY ? new Cmc({ onReceipt: (r) => saveReceipt(db, r) }) : null;
@@ -134,6 +137,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
     return send(res, "image/svg+xml; charset=utf-8", badgeSvg(t ? tagRow(t) : null), { "Cache-Control": "public, max-age=300" });
   }
   if (req.method === "GET" && p[1] === "rules") return json(res, 200, RULEBOOK);
+  if (req.method === "GET" && p[1] === "autopsies") {
+    const limit = Math.min(200, Number(url.searchParams.get("limit") ?? 60));
+    return json(res, 200, autopsyList(db, limit, Math.max(0, Number(url.searchParams.get("offset") ?? 0))));
+  }
+  if (req.method === "GET" && p[1] === "study") return json(res, 200, { ...study(db), mood: moodStudy(db) });
+  if (req.method === "GET" && p[1] === "weather") return json(res, 200, { latest: latestWeather(db), history: weatherHistory(db, Math.min(24 * 31, Number(url.searchParams.get("hours") ?? 72))) });
+  if (req.method === "GET" && p[1] === "cmc") return json(res, 200, cmcMap(db));
   if (req.method === "GET" && p[1] === "events") {
     const now = Date.now();
     const since = Math.max(now - 24 * 3_600_000, Number(url.searchParams.get("since")) || now - 3_600_000);
@@ -146,7 +156,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
       )
       .all(since)
       .map((r: any) => ({ chain: r.chain, address: r.address, symbol: r.symbol, name: r.name, logo: r.logo, verdict: r.verdict, risk: r.risk, label: r.label, status: r.status, at: r.at, priceMove: r.price0 && r.price != null ? r.price / r.price0 - 1 : null, liq0: r.liq0, liq: r.liq, receiptId: r.receipt_id }));
-    return json(res, 200, { now, since, tags, grades });
+    const autopsies = autopsyList(db, 20).filter((a) => a.at > since);
+    return json(res, 200, { now, since, tags, grades, autopsies });
   }
   if (req.method === "GET" && p[1] === "lookup" && p[2] && p[3]) {
     const t = db.prepare(`SELECT * FROM tokens WHERE chain=? AND address=?`).get(p[2], p[3]) as any;
@@ -192,8 +203,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (req.method === "GET" && p[1] === "token" && p[2] && p[3]) {
     const t = db.prepare(`SELECT * FROM tokens WHERE chain=? AND address=?`).get(p[2], p[3]) as any;
     if (!t) return json(res, 404, { error: "not certified yet" });
-    const checks = db.prepare(`SELECT label, at, price, liq, mcap, status, receipt_id FROM checks WHERE chain=? AND address=? ORDER BY at`).all(p[2], p[3]);
-    return json(res, 200, { ...row2token(t), facts: JSON.parse(t.facts), receipts: JSON.parse(t.receipt_ids ?? "[]"), checks, explorer: CHAINS[t.chain as keyof typeof CHAINS]?.explorer.replace("%s", t.address) });
+    const weather = weatherAt(db, t.cert_at);
+    // Each check's SOL move since the tag, so a token's move can be read against its chain's.
+    const checks = (db.prepare(`SELECT label, at, price, liq, mcap, status, receipt_id FROM checks WHERE chain=? AND address=? ORDER BY at`).all(p[2], p[3]) as any[]).map((c) => {
+      const w = weatherAt(db, c.at);
+      return { ...c, solMove: weather?.sol && w?.sol && w.at !== weather.at ? w.sol / weather.sol - 1 : null };
+    });
+    const ch = CHAINS[t.chain as keyof typeof CHAINS];
+    return json(res, 200, {
+      ...row2token(t), facts: JSON.parse(t.facts), receipts: JSON.parse(t.receipt_ids ?? "[]"), checks,
+      explorer: ch?.explorer.replace("%s", t.address), txUrl: ch?.tx ?? null, walletUrl: ch?.wallet ?? null,
+      forensics: forensicsOf(db, t.chain, t.address), weather,
+    });
   }
   if (req.method === "GET" && p[1] === "receipt" && p[2]) {
     const r = db.prepare(`SELECT id, method, endpoint, params, http, error_code, error_message, credits, at, body FROM receipts WHERE id=?`).get(p[2]) as any;

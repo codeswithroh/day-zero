@@ -1,4 +1,5 @@
-import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, clock, stamp, WORD, OUTCOME, MARK, HORIZONS, certUrl, birthsChart, survivalChart, rateCi, certificate, wireReceipts, toast, watch, starBtn, wireStars, embedBlock, wireCopy, theme } from "./common.js";
+import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, clock, stamp, WORD, OUTCOME, MARK, HORIZONS, certUrl, birthsChart, survivalChart, rateCi, certificate, wireReceipts, toast, watch, starBtn, wireStars, embedBlock, wireCopy, theme, fngDial, moodClass, mins } from "./common.js";
+import { REDUCED, countUp, onView } from "./motion.js";
 
 document.querySelectorAll("[data-mark]").forEach((e) => (e.outerHTML = MARK));
 const ICONS = {
@@ -11,12 +12,15 @@ const ICONS = {
   live: '<circle cx="10" cy="10" r="2"/><path d="M6.2 13.8a5.4 5.4 0 010-7.6M13.8 6.2a5.4 5.4 0 010 7.6M3.6 16.4a9 9 0 010-12.8M16.4 3.6a9 9 0 010 12.8"/>',
   watchlist: '<path d="M10 2.8l2.2 4.6 5 .7-3.6 3.5.9 5L10 14.2l-4.5 2.4.9-5L2.8 8.1l5-.7z"/>',
   docs: '<path d="M5 2.5h7l3 3v12H5zM12 2.5v3h3M7.5 9.5h5M7.5 12.5h5"/>',
+  autopsies: '<path d="M3 10h3l2-5 4 10 2-5h3"/>',
+  market: '<path d="M3 14a7 7 0 0114 0M10 14l3.5-4.5"/>',
+  cmc: '<circle cx="10" cy="10" r="2.2"/><circle cx="4" cy="5" r="1.6"/><circle cx="16" cy="5" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="16" cy="15" r="1.6"/><path d="M5.3 6l3 2.6M14.7 6l-3 2.6M5.3 14l3-2.6M14.7 14l-3-2.6"/>',
 };
 document.querySelectorAll("[data-view]").forEach((a) => (a.querySelector(".ic").innerHTML = `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[a.dataset.view]}</svg>`));
 
 const $ = (s, r = document) => r.querySelector(s);
 const view = $("#view");
-const TITLES = { overview: "Overview", live: "Live", registry: "Registry", check: "Tag a token", scoreboard: "Scoreboard", outcomes: "Outcomes", receipts: "Receipts", status: "Status", watchlist: "Watchlist" };
+const TITLES = { overview: "Overview", live: "Live", registry: "Registry", check: "Tag a token", scoreboard: "Scoreboard", outcomes: "Outcomes", autopsies: "Autopsies", market: "Market", cmc: "Built on CoinMarketCap", receipts: "Receipts", status: "Status", watchlist: "Watchlist" };
 let timer = null;
 let current = "overview";
 let state = { verdict: "", q: "", offset: 0 };
@@ -39,7 +43,36 @@ function route() {
   clearInterval(timer);
   $("#side").classList.remove("open");
   view.innerHTML = loading(320);
-  VIEWS[name]().catch((e) => (view.innerHTML = empty("This view could not load.", esc(e.message))));
+  const seq = ++routeSeq;
+  VIEWS[name]().then(() => seq === routeSeq && enter(view)).catch((e) => (view.innerHTML = empty("This view could not load.", esc(e.message))));
+}
+let routeSeq = 0;
+
+/* ---------- Motion: every view arrives, numbers count, charts draw ---------- */
+// Panels rise in sequence, KPI figures count up from zero, chart lines draw
+// themselves. Nothing moves for visitors who ask for reduced motion.
+function enter(root) {
+  if (REDUCED) return root.querySelectorAll("[data-grow]").forEach((el) => el.classList.add("grown"));
+  root.classList.remove("enter");
+  void root.offsetWidth;
+  root.classList.add("enter");
+  [...root.children].forEach((el, i) => el.style.setProperty("--i", Math.min(i, 8)));
+  root.querySelectorAll(".grid > .panel").forEach((el, i) => el.style.setProperty("--j", i));
+  root.querySelectorAll(".kpi .v").forEach((el) => {
+    const m = el.textContent.trim().match(/^([^0-9−-]*)([0-9][0-9,]*(?:\.[0-9]+)?)(.*)$/);
+    if (!m || el.children.length) return;
+    const to = Number(m[2].replace(/,/g, ""));
+    const dp = (m[2].split(".")[1] ?? "").length;
+    countUp(el, to, { dur: 1100, fmt: (n) => `${m[1]}${dp ? n.toFixed(dp) : Math.round(n).toLocaleString("en-US")}${m[3]}` });
+  });
+  root.querySelectorAll("svg.chart path.ln, svg.chart path[data-draw], .dial .fill").forEach((p) => {
+    p.setAttribute("pathLength", "1");
+    p.classList.add("draw");
+  });
+  root.querySelectorAll("table.t tbody tr").forEach((tr, i) => i < 24 && tr.style.setProperty("--r", i));
+  const grows = root.querySelectorAll("[data-grow]");
+  grows.forEach((el) => onView(el, () => setTimeout(() => el.classList.add("grown"), 150)));
+  setTimeout(() => grows.forEach((el) => el.classList.add("grown")), 2500); // in case the observer never fires (background tab)
 }
 document.addEventListener("click", (e) => {
   const a = e.target.closest("a[href^='/app']");
@@ -111,7 +144,7 @@ const tokenHead = `<thead><tr><th>Token</th><th>Tag</th><th class="r">Risk</th><
 /* ---------- Live wire: one poller for the whole dashboard ---------- */
 // New tags and follow-ups since the last look. The cursor is the server's own
 // clock, so a slow laptop clock cannot skip or repeat events.
-const live = { cursor: Date.now() - 3 * 3600e3, tags: [], grades: [], unread: 0, fresh: new Set(), last: 0, primed: false };
+const live = { cursor: Date.now() - 3 * 3600e3, tags: [], grades: [], autopsies: [], unread: 0, fresh: new Set(), last: 0, primed: false };
 const key = (x) => `${x.chain}:${x.address}${x.label ? `:${x.label}` : ""}`;
 async function poll() {
   try {
@@ -123,6 +156,11 @@ async function poll() {
     const grades = ev.grades.filter((g) => !known.has(key(g)));
     live.tags = [...tags, ...live.tags].slice(0, 48);
     live.grades = [...grades, ...live.grades].slice(0, 80);
+    const seenA = new Set(live.autopsies.map((a) => `${a.chain}:${a.address}`));
+    const autopsies = (ev.autopsies ?? []).filter((a) => !seenA.has(`${a.chain}:${a.address}`));
+    live.autopsies = [...autopsies, ...live.autopsies].slice(0, 20);
+    if (live.primed) autopsies.forEach((a) => live.fresh.add(`A:${a.chain}:${a.address}`));
+    if (live.primed && autopsies.length && current !== "autopsies") toast(`Autopsy: ${autopsies[0].symbol}. ${autopsies[0].headline}`);
     if (live.primed) {
       tags.forEach((t) => live.fresh.add(key(t)));
       grades.forEach((g) => live.fresh.add(key(g)));
@@ -135,6 +173,7 @@ async function poll() {
     live.primed = true;
     $("#n-live").textContent = live.unread ? (live.unread > 99 ? "99+" : live.unread) : "";
     if (current === "live") paintLive(tags.length + grades.length > 0);
+    if (current === "cmc") VIEWS.cmc(true);
   } catch {}
 }
 poll();
@@ -162,6 +201,7 @@ const palQ = $("#pal-q");
 const palList = $("#pal-list");
 const GO = [
   ["Overview", "/app"], ["Live", "/app/live"], ["Registry", "/app/registry"], ["Scoreboard", "/app/scoreboard"], ["Outcomes", "/app/outcomes"],
+  ["Autopsies", "/app/autopsies"], ["Market", "/app/market"], ["Built on CoinMarketCap", "/app/cmc"],
   ["Receipts", "/app/receipts"], ["Status", "/app/status"], ["Watchlist", "/app/watchlist"], ["Tag a token", "/app/check"], ["Docs and API", "/docs"],
 ];
 let palItems = [];
@@ -260,7 +300,47 @@ function paintLive() {
         ${tokCell(g)}<span class="lg-mid">${chip(g.verdict)}<span class="arrow" aria-hidden="true">→</span>${chip(g.status, `${OUTCOME[g.status]} at ${g.label}`)}</span>
         <span class="num ${g.priceMove == null ? "faint" : g.priceMove < 0 ? "down" : "up"}">${g.priceMove == null ? "no price" : esc(pct(g.priceMove))}</span><span class="faint small">${esc(ago(g.at))}</span></li>`).join("")
     : `<li>${empty("No follow-ups in the last three hours.", "Each tag is checked again 1, 6, 24 and 72 hours after it was issued.")}</li>`;
+  const aEl = $("#live-autopsies");
+  if (aEl) aEl.innerHTML = live.autopsies.length
+    ? live.autopsies.map((a) => `<li class="click${live.fresh.has(`A:${a.chain}:${a.address}`) ? " fresh" : ""}" tabindex="0" data-cert="${esc(a.chain)}:${esc(a.address)}">${tokCell(a)}<span class="headline-s">${esc(a.headline)}</span>${a.status ? chip(a.status, OUTCOME[a.status]) : ""}<span class="faint small">${esc(ago(a.at))}</span></li>`).join("")
+    : `<li>${empty("No autopsies in the last three hours.", "After its 1-hour check, each tag gets an autopsy: who added and pulled liquidity, what the creator sold, and how many holders it reached.")}</li>`;
   live.fresh.clear();
+}
+
+/* ---------- Autopsy and market helpers ---------- */
+let cmcPrev = {};
+function pullStrip(minsArr, median) {
+  if (!minsArr.length) return empty("No creator pulls yet.", "They show up here as autopsies land.");
+  const W = 460, H = 210, pad = { l: 18, r: 18, b: 30 }, max = Math.max(60, ...minsArr);
+  const x = (m) => pad.l + (Math.log1p(m) / Math.log1p(max)) * (W - pad.l - pad.r);
+  const bins = {};
+  const dots = minsArr.map((m) => { const b = Math.round(x(m) / 13); const k = (bins[b] = (bins[b] ?? 0) + 1); return `<circle cx="${x(m).toFixed(1)}" cy="${H - pad.b - 9 - (k - 1) * 15}" r="6.5" style="--d:${(k * 40 + b * 8)}ms"><title>${mins(m)} after launch</title></circle>`; }).join("");
+  const ticks = [0, 1, 5, 15, 30, 60, 180, 360, 1440].filter((m) => m <= max).map((m) => `<text x="${x(m)}" y="${H - 8}" text-anchor="middle">${m === 0 ? "Launch" : mins(m)}</text>`).join("");
+  const med = median != null ? `<line x1="${x(median)}" x2="${x(median)}" y1="10" y2="${H - pad.b}" class="med"/><text x="${x(median) + 5}" y="20" class="medl">median ${mins(median)}</text>` : "";
+  return `<svg class="chart pulls" viewBox="0 0 ${W} ${H}" role="img" aria-label="Creator pulls by minutes after launch"><line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" class="axis"/>${med}${dots}${ticks}</svg>`;
+}
+function qRow(q) {
+  const bar = (b, label) => `<div class="qb"><span class="ql">${esc(label)} <small class="faint">${int(b.n)}</small></span><span class="qt" data-grow>${b.rate != null ? `<i style="--w:${b.rate * 100}%"></i>${b.ci ? `<u style="left:${b.ci[0] * 100}%;width:${(b.ci[1] - b.ci[0]) * 100}%"></u>` : ""}` : ""}</span><b class="num">${b.rate == null ? "–" : rate(b.rate)}</b></div>`;
+  return `<div class="q"><p>${esc(q.question)}${q.lift != null ? ` <span class="chip ${q.separated ? "RUGGED" : "PENDING"}">${q.lift.toFixed(1)}× ${q.separated ? "" : "(ranges overlap)"}</span>` : ""}</p>${bar(q.yes, q.yesLabel)}${bar(q.no, q.noLabel)}</div>`;
+}
+const autRow = (a) => `<li class="click" tabindex="0" data-cert="${esc(a.chain)}:${esc(a.address)}">${tokCell(a)}<span class="aut-h">${esc(a.headline)}</span>
+  <span class="aut-m">${chip(a.verdict)}${a.status ? chip(a.status, OUTCOME[a.status]) : ""}</span>
+  <span class="aut-n num">${a.pull ? `<b class="down">−${esc(usd(a.pull.usd))}</b><small>${a.pull.byCreator ? "by creator" : "by a wallet"}, ${esc(mins(a.pull.min))}</small>` : `<b class="faint">no pull</b>`}</span>
+  <span class="aut-n num"><b>${int(a.holders)}</b><small>holders</small></span></li>`;
+function fngChart(hist) {
+  const pts = hist.filter((h) => h.fng != null);
+  if (pts.length < 2) return empty("Not enough readings yet.", "The history fills in hourly.");
+  const W = 600, H = 220, pad = { l: 34, r: 12, t: 10, b: 26 };
+  const t0 = pts[0].at, t1 = pts.at(-1).at;
+  const x = (t) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - v / 100) * (H - pad.t - pad.b);
+  const bands = [[0, 25, "extreme-fear"], [25, 45, "fear"], [45, 55, "neutral"], [55, 75, "greed"], [75, 100, "extreme-greed"]].map(([a, b, c]) => `<rect x="${pad.l}" width="${W - pad.l - pad.r}" y="${y(b)}" height="${y(a) - y(b)}" class="band ${c}"/>`).join("");
+  const grid = [0, 25, 50, 75, 100].map((v) => `<text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${x(p.at).toFixed(1)},${y(p.fng).toFixed(1)}`).join("");
+  const days = [...new Set(pts.map((p) => new Date(p.at).toDateString()))];
+  const xl = [pts[0], pts[Math.floor(pts.length / 2)], pts.at(-1)].map((p, i) => `<text x="${x(p.at)}" y="${H - 6}" text-anchor="${["start", "middle", "end"][i]}">${new Date(p.at).toLocaleDateString([], { month: "short", day: "numeric" })}</text>`).join("");
+  const last = pts.at(-1);
+  return `<svg class="chart fngc" viewBox="0 0 ${W} ${H}" role="img" aria-label="Fear and Greed over ${days.length} days, now ${last.fng}">${bands}${grid}<path d="${d}" class="ln fg"/><circle cx="${x(last.at)}" cy="${y(last.fng)}" r="5" class="now-dot"/>${xl}</svg>`;
 }
 /* ---------- Views ---------- */
 const VIEWS = {
@@ -269,13 +349,14 @@ const VIEWS = {
       <div class="live-grid">
         <section class="panel"><div class="panel-head"><h2>Tags as they are issued</h2><span class="faint small" id="live-tn"></span></div><div class="live-tags" id="live-tags" aria-live="polite"></div></section>
         <section class="panel"><div class="panel-head"><h2>Follow-ups as they land</h2><span class="faint small" id="live-gn"></span></div><ol class="live-grades" id="live-grades" aria-live="polite"></ol></section>
-      </div>`;
+      </div>
+      <section class="panel" style="margin-top:16px"><div class="panel-head"><h2>Autopsies as they land</h2><a href="/app/autopsies">The creator study</a></div><ol class="live-grades live-autopsies" id="live-autopsies" aria-live="polite"></ol></section>`;
     paintLive(false);
     timer = setInterval(() => ($("#live-meta").textContent = live.last ? ` Updated ${ago(live.last)}, checks every 15 seconds` : ""), 1000);
   },
 
   async overview() {
-    const [o, sb, feed, deaths] = await Promise.all([api("/api/overview"), api("/api/scoreboard"), api("/api/feed?limit=12"), api("/api/deaths?limit=8")]);
+    const [o, sb, feed, deaths, wx, aut] = await Promise.all([api("/api/overview"), api("/api/scoreboard"), api("/api/feed?limit=12"), api("/api/deaths?limit=8"), api("/api/weather?hours=1").catch(() => null), api("/api/autopsies?limit=3").catch(() => [])]);
     const day = o.births.reduce((a, b) => ({ RED: a.RED + b.RED, AMBER: a.AMBER + b.AMBER, GREEN: a.GREEN + b.GREEN }), { RED: 0, AMBER: 0, GREEN: 0 });
     const n = day.RED + day.AMBER + day.GREEN;
     const graded = sb.horizons[0].graded;
@@ -284,7 +365,12 @@ const VIEWS = {
     const p = o.status.plan;
     const firstDue = feed.length ? Math.min(...feed.filter((t) => !t.latest).map((t) => t.certAt + 3600e3)) : null;
     $("#n-registry").textContent = int(sb.total);
+    const w = wx?.latest;
     view.innerHTML = `
+    ${w || aut.length ? `<div class="ov-strip">
+      ${w ? `<a class="wx-pill ${moodClass(w.fngLabel)}" href="/app/market">${fngDial(w.fng, 44)}<span><b>${esc(w.fng)} ${esc(w.fngLabel)}</b><small>CoinMarketCap Fear and Greed, ${esc(ago(w.at))}</small></span></a>` : ""}
+      ${aut[0] ? `<button class="aut-pill" data-cert="${esc(aut[0].chain)}:${esc(aut[0].address)}"><span class="faint small">Latest autopsy, ${esc(aut[0].symbol)}</span><b>${esc(aut[0].headline)}</b></button>` : ""}
+    </div>` : ""}
     <div class="grid k4">
       <div class="panel kpi"><div class="l">Tagged, last 24 hours</div><div class="v">${int(n)}</div>
         <div class="splitbar">${["RED", "AMBER", "GREEN"].map((v) => `<i style="width:${n ? (day[v] / n) * 100 : 0}%;background:var(--${v === "AMBER" ? "amber" : v.toLowerCase()})" title="${WORD[v]} ${day[v]}"></i>`).join("")}</div>
@@ -402,6 +488,89 @@ const VIEWS = {
     view.innerHTML = `<div class="panel" style="padding:0 20px 20px"><div class="panel-head" style="padding-top:20px"><h2>Tokens found dead</h2><span class="faint small">The first follow-up at which each was not alive</span></div>
       ${rows.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Token</th><th>Tag it got</th><th>Outcome</th><th class="r">Price since tag</th><th class="r">Liquidity at tag</th><th class="r">Liquidity now</th><th>Main reason</th><th>Receipt</th></tr></thead><tbody>${rows.map((d) => `<tr class="click" tabindex="0" data-cert="${esc(d.chain)}:${esc(d.address)}"><td>${tokCell(d)}</td><td>${chip(d.verdict)}</td><td>${chip(d.status, `${OUTCOME[d.status]} by ${d.foundAt}`)}</td><td class="r num ${d.priceMove < 0 ? "down" : "up"}">${esc(pct(d.priceMove))}</td><td class="r num">${esc(usd(d.liq0))}</td><td class="r num">${esc(usd(d.liq))}</td><td><div class="reason">${esc(d.topReason ?? "No warning signs")}</div></td><td>${d.receiptId ? `<button class="rcpt" data-receipt="${esc(d.receiptId)}">${esc(d.receiptId)}</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`
       : empty("No deaths recorded yet.", "Each tag is checked again at 1, 6, 24 and 72 hours. Dead tokens show up here with the receipt that proved it.")}</div>`;
+  },
+
+
+  async autopsies() {
+    const [st, list] = await Promise.all([api("/api/study"), api("/api/autopsies?limit=60")]);
+    const pctOf = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+    const q = st.questions.filter((x) => x.yes.n + x.no.n > 0);
+    view.innerHTML = `
+    <div class="study-hero panel"><div>
+      <h2 class="study-h">${st.rugs ? `Of ${int(st.rugs)} rugs autopsied, the creator's own wallet pulled the pool in ${int(st.rugsByCreator)}.` : `${int(st.autopsies)} tokens autopsied so far.`}</h2>
+      <p class="sub">After each token's 1-hour check, Day Zero reads four more CoinMarketCap endpoints: every liquidity add and remove, the creator wallet's own swaps, what the creator still holds, and the true holder count. Nothing here is inferred from price; each line is a transaction you can open.</p></div>
+      <div class="grid k4 study-k">
+        <div class="kpi"><div class="l">Autopsies</div><div class="v">${int(st.autopsies)}</div><div class="d">4 CoinMarketCap calls each</div></div>
+        <div class="kpi"><div class="l">Rugs pulled by the creator</div><div class="v">${pctOf(st.rugsByCreator, st.rugs)}%</div><div class="d">${int(st.rugsByCreator)} of ${int(st.rugs)} rugs</div></div>
+        <div class="kpi"><div class="l">Median time to the pull</div><div class="v">${st.medianMinutesToPull == null ? "–" : `${st.medianMinutesToPull < 10 ? st.medianMinutesToPull.toFixed(1) : Math.round(st.medianMinutesToPull)} min`}</div><div class="d">after launch</div></div>
+        <div class="kpi"><div class="l">Pulled by creators</div><div class="v">${esc(usd(st.creatorPulledUsd))}</div><div class="d">${st.taggedRedBeforePull != null ? `${rate(st.taggedRedBeforePull)} had been tagged Red first` : ""}</div></div>
+      </div></div>
+    <div class="grid c2e" style="margin-top:16px">
+      <div class="panel"><div class="panel-head"><h2>When creators pull</h2><span class="faint small">${int(st.pullMinutes.length)} creator pulls</span></div><p class="sub">Each dot is one creator removing liquidity, by minutes after launch. Day Zero tags tokens in their first minutes; most pulls come after the tag, which is why the tag has to be read before buying.</p>${pullStrip(st.pullMinutes, st.medianMinutesToPull)}</div>
+      <div class="panel"><h2>What the creator did, and what happened</h2><p class="sub">Death rate by the 1-hour check, for tokens where the creator did, or did not, do each thing. The whisker is the 95% range.</p>
+        ${q.length ? `<div class="qs">${q.map(qRow).join("")}</div>` : empty("Not enough autopsies yet.", "This fills in as tokens pass their 1-hour check.")}</div>
+    </div>
+    <div class="panel" style="margin-top:16px"><div class="panel-head"><h2>Every autopsy</h2><span class="faint small">Newest first. Open one for the full liquidity timeline and its receipts.</span></div>
+      ${list.length ? `<ol class="aut-list">${list.map(autRow).join("")}</ol>` : empty("No autopsies yet.", "The collector autopsies tokens after their 1-hour check, inside its own daily credit share.")}</div>`;
+  },
+
+  async market() {
+    const [wx, st] = await Promise.all([api("/api/weather?hours=744"), api("/api/study")]);
+    const w = wx.latest;
+    const m = st.mood;
+    const maxRate = Math.max(0.01, ...m.bands.map((b) => b.rate ?? 0));
+    view.innerHTML = `
+    <div class="grid c2e">
+      <div class="panel wx-now ${w ? moodClass(w.fngLabel) : ""}">${w ? `
+        <div class="wx-dial">${fngDial(w.fng, 180)}<div class="wx-v"><b class="num">${esc(w.fng)}</b><span>${esc(w.fngLabel)}</span></div></div>
+        <dl class="market">
+          <div><dt>Altcoin season</dt><dd class="num">${esc(w.alt ?? "–")} / 100</dd></div>
+          <div><dt>SOL</dt><dd class="num">${esc(usd(w.sol))} <span class="${w.solChange < 0 ? "down" : "up"}">${esc(pct((w.solChange ?? 0) / 100, 1))}</span></dd></div>
+          <div><dt>Crypto market cap</dt><dd class="num">${esc(usd(w.mcap))} <span class="${w.mcapChange < 0 ? "down" : "up"}">${esc(pct((w.mcapChange ?? 0) / 100, 1))}</span></dd></div>
+          <div><dt>BTC dominance</dt><dd class="num">${w.btcDom != null ? `${esc(w.btcDom.toFixed(1))}%` : "–"}</dd></div>
+        </dl>
+        <p class="small faint" style="margin:12px 0 6px">Read ${esc(ago(w.at))} from four CoinMarketCap endpoints. The collector takes a reading every hour and stamps every tag with the one before it.</p>
+        <div class="rcpts">${w.receipts.map((id) => `<button class="rcpt" data-receipt="${esc(id)}">${esc(id)}</button>`).join("")}</div>` : empty("No market reading yet.", "The collector reads CoinMarketCap's market indicators once an hour.")}</div>
+      <div class="panel"><div class="panel-head"><h2>Fear and Greed, last 30 days</h2><span class="faint small">CoinMarketCap index, 0 to 100</span></div>${fngChart(wx.history)}</div>
+    </div>
+    <div class="panel" style="margin-top:16px"><h2>Do new tokens die more in fear?</h2><p class="sub">Every live tag, grouped by CoinMarketCap's Fear and Greed reading when it was tagged, and how many were dead by their 1-hour check. ${int(m.stamped)} tags have a reading${m.unstamped ? `; ${int(m.unstamped)} came before readings began` : ""}.</p>
+      <div class="moods">${m.bands.map((b) => `<div class="mood ${moodClass(b.label)}${w && w.fngLabel === b.label ? " now" : ""}"><div class="mood-bar" data-grow><i style="--h:${b.rate == null ? 0 : (b.rate / maxRate) * 100}%"></i></div><b class="num">${b.rate == null ? "–" : rate(b.rate)}</b><span>${esc(b.label)}</span><small class="faint">${int(b.n)} tags${b.red ? `, ${int(b.red)} Red` : ""}</small></div>`).join("")}</div>
+      ${m.bands.filter((b) => b.n).length < 2 ? `<p class="small faint" style="margin:12px 0 0">So far the market has sat in one band, so there is nothing to compare against yet. The columns fill in as the mood moves.</p>` : ""}</div>`;
+  },
+
+  async cmc(refresh = false) {
+    const m = await api("/api/cmc");
+    const fam = ["Discovery", "Certificate", "Autopsy", "Market", "Plan"];
+    const FAM = { Discovery: "Find launches in their first minutes", Certificate: "Tag each one with four calls", Autopsy: "Read what the creator did after", Market: "Stamp every tag with the market", Plan: "Pace the credits to last the month" };
+    const prev = cmcPrev;
+    cmcPrev = Object.fromEntries(m.entries.map((e) => [e.method + e.endpoint, e.calls]));
+    if (refresh) {
+      if (current !== "cmc") return;
+      for (const e of m.entries) {
+        const card = view.querySelector(`[data-ep="${CSS.escape(e.method + e.endpoint)}"]`);
+        if (!card) continue;
+        card.querySelector(".ep-calls").textContent = int(e.calls);
+        card.querySelector(".ep-today").textContent = int(e.callsToday);
+        card.querySelector(".ep-last").textContent = e.last ? ago(e.last) : "not yet";
+        if (prev[e.method + e.endpoint] != null && e.calls > prev[e.method + e.endpoint]) { card.classList.remove("hit"); void card.offsetWidth; card.classList.add("hit"); }
+      }
+      $("#cmc-total").textContent = int(m.totals.calls);
+      $("#cmc-today").textContent = int(m.totals.callsToday);
+      return;
+    }
+    const card = (e) => `<article class="ep" data-ep="${esc(e.method + e.endpoint)}">
+      <header><code>${esc(e.method)} ${esc(e.endpoint)}</code><span class="ep-cost faint small">${esc(e.cost)}</span></header>
+      <p class="ep-gives">${esc(e.gives)}</p>
+      <p class="ep-without"><b>Without it</b> ${esc(e.without)}</p>
+      <footer><span><b class="num ep-calls">${int(e.calls)}</b> calls</span><span><b class="num ep-today">${int(e.callsToday)}</b> today</span><span class="faint">last <span class="ep-last">${e.last ? esc(ago(e.last)) : "not yet"}</span></span>${e.lastId ? `<button class="rcpt" data-receipt="${esc(e.lastId)}">${esc(e.lastId)}</button>` : ""}</footer></article>`;
+    view.innerHTML = `
+    <div class="panel cmc-hero"><div><h2 class="study-h">Day Zero is ${int(m.entries.length)} CoinMarketCap endpoints wired into one loop.</h2>
+      <p class="sub">Take any one away and a part of the product stops existing. Every call below is stored as a receipt, refusals included, and the counts update as the collector works.</p></div>
+      <div class="cmc-flow">${fam.map((f, i) => `<a href="#fam-${f}" class="flow-step"><b>${esc(f)}</b><span>${esc(FAM[f])}</span><small class="faint">${((n) => `${n} endpoint${n === 1 ? "" : "s"}`)(m.entries.filter((e) => e.family === f).length)}</small></a>${i < fam.length - 1 ? '<i class="flow-arrow" aria-hidden="true"></i>' : ""}`).join("")}</div>
+      <div class="cmc-tot"><span><b class="num" id="cmc-total">${int(m.totals.calls)}</b> calls stored</span><span><b class="num" id="cmc-today">${int(m.totals.callsToday)}</b> today</span><span><b class="num">${int(m.totals.credits)}</b> credits spent on them</span></div></div>
+    ${fam.map((f) => `<section class="fam" id="fam-${f}"><h2>${esc(f)}<span class="faint">${esc(FAM[f])}</span></h2><div class="eps">${m.entries.filter((e) => e.family === f).map(card).join("")}</div></section>`).join("")}
+    <section class="fam"><h2>Asked for, refused<span class="faint">What the Basic plan would not serve, and what Day Zero does instead</span></h2>
+      <div class="panel" style="padding:0 20px"><div class="table-wrap" style="margin:0 -20px"><table class="t"><thead><tr><th>Endpoint</th><th>Answer</th><th>What Day Zero does instead</th></tr></thead><tbody>${m.refused.map((r) => `<tr><td><code>${esc(r.endpoint)}</code></td><td><span class="chip DIED">${r.code === "plan" ? "Higher plan" : `error ${esc(r.code)}`}</span></td><td>${esc(r.note)}</td></tr>`).join("")}</tbody></table></div></div></section>`;
   },
 
   async receipts() {

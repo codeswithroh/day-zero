@@ -28,6 +28,10 @@ Built for **Build with CMC: API Hackathon, Round 2** · Track: **Markets and Tra
 
 ## Features
 
+- **Autopsies.** After its 1-hour check, every tag is autopsied from four more CMC endpoints: every liquidity add and remove (`liquidity-change/list`), the creator wallet's own swaps (`tokens/transactions?maker=`), what the creator still holds (`holders/detail`) and the true holder count (`holders/count`). Each certificate gets a one-line verdict ("the creator put in $12.3k of liquidity, then pulled $31.5k out 14 min after launch") with every transaction linked.
+- **Creator study.** `/app/autopsies` adds the autopsies up: how many rugs the creator pulled themself, the median minutes from launch to the pull, and the death rate for tokens where the creator did, or did not, pull, sell or keep a stake, with 95% intervals.
+- **Market weather.** Once an hour the collector reads CMC's Fear and Greed index, altcoin season index, global metrics and the SOL quote. Every tag is stamped with the reading before it, every follow-up shows SOL's move over the same window, and `/app/market` shows the death rate by market mood.
+- **Built on CoinMarketCap.** `/app/cmc` maps all 15 endpoints to the feature each one powers and what would stop existing without it, with live call counts from the receipts.
 - **Certificates.** Every certificate charts price and liquidity from the tag through each follow-up, on a log scale. The "died" zone is shaded.
 - **Live view.** New tags drop in as they are issued, and each follow-up is listed as it lands. An unread count shows in the sidebar.
 - **Watchlist.** Star any certificate to watch it. A notice appears when one of its follow-ups lands. The list is kept in your browser, with no account.
@@ -57,11 +61,20 @@ Every CMC response is stored with its endpoint, params, HTTP status, `error_code
 | `GET /v1/dex/security/detail` | contract risks, taxes, CMC risk level | 1 | yes |
 | `GET /v1/dex/token/pools` | pools, venue, LP locked/burned rate | 1 | yes |
 | `POST /v1/dex/holders/list` (`tag: tag_all`) | top 100 holders, tags, funding source | 1 | yes |
+| `GET /v1/dex/liquidity-change/list` | autopsy: every liquidity add and remove, with wallet and transaction | 1 | yes |
+| `GET /v1/dex/tokens/transactions?maker=` | autopsy: the creator wallet's own buys and sells | 1 per 100 swaps, 0 if none | yes |
+| `POST /v1/dex/holders/detail` | autopsy: what the creator still holds | 1, 0 when empty | yes |
+| `GET /v1/dex/holders/count` | autopsy: true holder count | 1 | yes |
+| `GET /v3/fear-and-greed/latest`, `/historical` | market mood at tag time | 1 | yes |
+| `GET /v1/altcoin-season-index/latest` | market weather | 1 | yes |
+| `GET /v1/global-metrics/quotes/latest` | market cap, BTC dominance | 1 | yes |
+| `GET /v2/cryptocurrency/quotes/latest` (SOL) | each token's move read against SOL's | 1 | yes |
+| `GET /v1/k-line/candles` | price candles | – | **no (1013)** |
 | `POST /v1/dex/new/list` | newly launched tokens (used automatically when the plan allows) | – | **no (1006)** |
 | `GET /v1/dex/platform/list` | chain ids and names | 0 | yes |
 | `GET /v1/key/info` | plan, monthly and daily usage for credit pacing | 0 | yes |
 
-A certified token costs 4 credits, plus 4 more for the follow-ups. The collector paces itself from the key's real usage (`GET /v1/key/info`, 0 credits): it spreads the month's remaining credits across the days left, keeps a reserve until a set date, and never spends a day's allowance before that day is over. `DAILY_CREDITS` is a hard ceiling. The same code keeps running on the free Basic plan after the hackathon.
+A certified token costs 4 credits, plus 4 more for the follow-ups and about 4 for its autopsy (capped by `FORENSICS_DAILY`, 600 a day). Market weather costs 4 credits an hour. The collector paces itself from the key's real usage (`GET /v1/key/info`, 0 credits): it spreads the month's remaining credits across the days left, keeps a reserve until a set date, and never spends a day's allowance before that day is over. `DAILY_CREDITS` is a hard ceiling. The same code keeps running on the free Basic plan after the hackathon.
 
 ## Run it
 
@@ -119,7 +132,10 @@ test/               node:test suites over real CMC responses
 3. **`/v1/dex/new/list` on a 403 can return a CloudFront HTML page instead of the usual JSON status body**, so clients have to handle non-JSON errors.
 4. **Parameter names differ between sibling endpoints.** `security/detail` takes `platformName`; `token`, `token/pools` and `token-liquidity/query` take `platform`; `holders/list` needs `platform` *and* a `tag` (without `tag` it returns a bare `400 Parameter error`). `holders/count` wants `tokenAddress` where the others want `address`.
 5. **Holders are not sorted by share**, and the bonding-curve and LP accounts appear among them. `tag_lp_contract` makes them filterable, which is good, but it is not documented.
-6. **What made this possible:** `holders/list` returning `fundingSource` and behavioural tags for each of the top 100 holders. That is what lets a 10-minute-old token be read for bundles and same-funder clusters, which no price feed can show.
+6. **`/v1/k-line/candles` and `/v1/k-line/points` are listed for Basic in the docs, but return 403 with error 1013** ("plan doesn't support historical data access for Dex API"). Price paths therefore come from Day Zero's own follow-ups rather than candles.
+7. **`holders/detail` answers `{"data":{}}` when the wallet holds none**, rather than a zero position or a null. It is also charged 0 credits then, which is generous but undocumented.
+8. **`tokens/transactions` with `maker=` costs 0 credits when the wallet made no swaps.** That makes per-wallet forensics cheap, and it would be worth saying on the docs page.
+9. **What made this possible:** `holders/list` returning `fundingSource` and behavioural tags for each of the top 100 holders. That is what lets a 10-minute-old token be read for bundles and same-funder clusters, which no price feed can show.
 
 ## License
 
