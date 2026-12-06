@@ -19,8 +19,30 @@ Built for **Build with CMC: API Hackathon, Round 2** · Track: **Markets and Tra
    - a pool the creator can pull (`token/pools` `lr`/`br`) versus a launchpad curve they cannot
    - thin liquidity, and a first hour with almost no real traders (`token` `sts`)
 4. **Grades every call later.** At 1h, 6h, 24h and 72h it reads the token again and labels it **ALIVE**, **DIED** (price down 80% or more, or under $1k of liquidity), **RUGGED** (a creator-controlled pool lost 90% of its liquidity) or **VANISHED** (CMC no longer has it).
-5. **Publishes the scoreboard.** It shows the death rate per stamp, how many times as often RED died as GREEN, and a per-signal table showing which signals actually predicted death.
+5. **Publishes the scoreboard.** For each tag it shows:
+   - survival curves
+   - death rates with 95% Wilson intervals
+   - what skipping every Red or buying only Greens would have done
+   - which signals actually predicted death
 6. **Checks any address on demand** and shows the same certificate, with links to every raw response.
+
+## Features
+
+- **Certificates.** Every certificate charts price and liquidity from the tag through each follow-up, on a log scale. The "died" zone is shaded.
+- **Live view.** New tags drop in as they are issued, and each follow-up is listed as it lands. An unread count shows in the sidebar.
+- **Watchlist.** Star any certificate to watch it. A notice appears when one of its follow-ups lands. The list is kept in your browser, with no account.
+- **Docs page.** `/docs` lists every rule, served from the engine's own catalog. A test fails if the engine can give a reason the catalog does not list. Every endpoint has a live "Try it" button.
+- **Read API.** No key is needed, and CORS is open.
+  - `/api/lookup/:chain/:address` returns a token's stored tag and costs 0 credits.
+  - `/api/events?since=` returns new tags and grades.
+  - `/api/tokens?ids=` looks up several tokens in one call.
+- **Embeds and feeds.**
+  - A live SVG badge per token (`/api/badge/:chain/:address.svg`).
+  - An Atom feed of new tags (`/api/feed.atom`).
+  - A CSV export of every tag (`/api/export.csv`). Cells that a spreadsheet would run as formulas are neutralised.
+- **Dashboard extras.** A command palette (⌘K or `/`), a dark theme, and Open Graph cards for link previews.
+
+The reasoning behind each feature, and what was left out, is in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Receipts
 
@@ -67,14 +89,16 @@ src/discover.ts     new/list when the plan allows it, otherwise the swap tape
 src/certificate.ts  four calls -> plain facts (LP and contract accounts removed from holder maths)
 src/verdict.ts      the rules; pure function from facts to a verdict with reasons
 src/pipeline.ts     certify + store; follow-up grading; outcome definitions
-src/scoreboard.ts   death rates, lift, per-signal table
+src/scoreboard.ts   death rates with Wilson intervals, lift, tag-following policies, per-signal table
+src/publish.ts      SVG badge, Atom feed, CSV export (escaped, formula-safe)
 src/budget.ts       credit pacing from /v1/key/info
 src/collector.ts    the long-running loop
 src/insights.ts     read-only views for the site (births, deaths, case files, status)
 src/server.ts       JSON API + static site
 web/index.html      landing page, built from live data
-web/app.html        dashboard: overview, registry, tag a token, scoreboard, outcomes, receipts, status
-web/cert.html       shareable certificate page
+web/app.html        dashboard: overview, live, registry, tag a token, scoreboard, outcomes, receipts, status, watchlist
+web/cert.html       shareable certificate page with badge embed
+web/docs.html       rules, grading, API reference with live calls
 web/assets/         design system, the tag component, page scripts (no build step)
 test/               node:test suites over real CMC responses
 ```

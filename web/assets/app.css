@@ -204,3 +204,8 @@ table.t.compact td:first-child { padding-left: 20px; }
 table.t.compact td:last-child { padding-right: 20px; text-align: right; }
 table.t.compact .tok { min-width: 0; }
 table.t.compact .tok small { max-width: 130px; }
+@media (max-width: 800px) {
+  .side:not(.open) { box-shadow: none; }
+  .live-head { display: grid; grid-template-columns: auto 1fr; }
+  .live-note { grid-column: 1 / -1; margin-left: 0; }
+}
