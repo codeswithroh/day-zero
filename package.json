@@ -11,7 +11,8 @@
     "collect": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/collector.ts",
     "serve": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.ts",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "start": "node --disable-warning=ExperimentalWarning src/start.ts"
   },
   "license": "MIT",
   "devDependencies": {
