@@ -66,13 +66,19 @@
 
 <section class="built-on">
   <div class="wrap row">
-    <p>Built on the<br>CoinMarketCap DEX API</p>
+    <p>Built on <b id="cmc-n">15</b> CoinMarketCap<br>endpoints, <span id="cmc-calls">live</span></p>
     <ul>
+      <li><code>dex/tokens/transactions</code></li>
       <li><code>dex/token</code></li>
       <li><code>dex/security/detail</code></li>
       <li><code>dex/holders/list</code></li>
       <li><code>dex/token/pools</code></li>
-      <li><code>dex/tokens/transactions</code></li>
+      <li><code>dex/liquidity-change/list</code></li>
+      <li><code>dex/holders/detail</code></li>
+      <li><code>dex/holders/count</code></li>
+      <li><code>fear-and-greed</code></li>
+      <li><code>altcoin-season-index</code></li>
+      <li><a class="map-link" href="/app/cmc">See all 15 and what each one powers <span class="arr" data-arrow></span></a></li>
     </ul>
   </div>
 </section>
@@ -165,14 +171,15 @@ curl <span class="s">/api/scoreboard</span>
 
 <section class="steps wrap" aria-labelledby="steps-h">
   <div class="sec-head split">
-    <div><span class="pill"><span class="dot">✦</span>The protocol</span><h2 id="steps-h">From launch to verdict in four calls</h2></div>
+    <div><span class="pill"><span class="dot">✦</span>The protocol</span><h2 id="steps-h">From launch to autopsy, every step a CoinMarketCap call</h2></div>
     <p class="muted">Every minute the collector reads the swap tape, finds tokens trading on launchpads, and spends one credit on an age check. Only tokens under six hours old with at least $1k of liquidity get tagged.</p>
   </div>
   <ol class="steplist">
     <li><span class="sn">Step 1, spot</span><h3>Find it in the swap tape</h3><p class="muted"><code>dex/tokens/transactions</code> on Solana, filtered to pump.fun, PumpSwap, Meteora, LaunchLab and other launchpads.</p></li>
     <li><span class="sn">Step 2, examine</span><h3>Read four sources</h3><p class="muted">Token detail, security scan, pools, and the top 100 holders with tags and funding sources.</p></li>
     <li><span class="sn">Step 3, tag</span><h3>Red, Amber or Green</h3><p class="muted">Hard stops (a live mint, a honeypot, one funder holding 20%) make it Red. Smaller risks add up.</p></li>
-    <li><span class="sn">Step 4, follow up</span><h3>Check back four times</h3><p class="muted">At 1, 6, 24 and 72 hours, one credit each. The outcome goes on the scoreboard, right or wrong.</p></li>
+    <li><span class="sn">Step 4, follow up</span><h3>Check back four times</h3><p class="muted">At 1, 6, 24 and 72 hours, one credit each, read against SOL's own move. The outcome goes on the scoreboard, right or wrong.</p></li>
+    <li><span class="sn">Step 5, autopsy</span><h3>Name who pulled it</h3><p class="muted">Liquidity changes, the creator's own swaps, what they still hold and the true holder count. Every rug becomes a transaction with a time and a wallet.</p></li>
   </ol>
 </section>
 
@@ -182,6 +189,14 @@ curl <span class="s">/api/scoreboard</span>
     <p class="muted" id="score-note">How many tokens were still alive at each follow-up, by the tag they got. Tokens already dead when found are left out, so they cannot flatter the numbers.</p>
   </div>
   <div class="score-body" id="score-body"><div class="skeleton" style="height:260px"></div></div>
+</section>
+
+<section class="autopsy wrap" id="autopsies" aria-labelledby="aut-h">
+  <div class="sec-head split">
+    <div><span class="pill"><span class="dot">✦</span>Autopsies</span><h2 id="aut-h">When a token dies, find out who killed it</h2></div>
+    <p class="muted">After its 1-hour check every tag is opened up with four more CoinMarketCap endpoints. Nothing here is guessed from the price chart: each line is a transaction you can open.</p>
+  </div>
+  <div class="aut-body" id="aut-body"><div class="skeleton" style="height:300px"></div></div>
 </section>
 
 <section class="honest wrap" aria-labelledby="honest-h">
@@ -212,7 +227,9 @@ curl <span class="s">/api/scoreboard</span>
       <details><summary>What counts as "dead"?</summary><p>Price down 80% or more from the moment it was tagged, or less than $1k of liquidity left (Died). A creator-controlled pool losing 90% of its liquidity (Rugged). CoinMarketCap no longer returning the token (Vanished).</p></details>
       <details><summary>Why would a Green token die?</summary><p>Green means we looked and found none of the warning signs we know how to read. Most new tokens die anyway, from simple lack of interest. The useful question is whether Greens die less often than Reds, and the scoreboard answers it.</p></details>
       <details><summary>Which chains does it cover?</summary><p>The live collector watches Solana launchpads. Tagging on request works for Solana, BSC, Base and Ethereum addresses.</p></details>
-      <details><summary>Where does the data come from?</summary><p>Only from the CoinMarketCap DEX API: token detail, security scan, pools, holders, and the swap tape. Every response is stored as a receipt you can open.</p></details>
+      <details><summary>Where does the data come from?</summary><p>Only from CoinMarketCap: 15 endpoints across the DEX API, Fear and Greed, the altcoin season index, global metrics and quotes. Every response is stored as a receipt you can open. <a href="/app/cmc">See the full map</a>.</p></details>
+      <details><summary>Could this be built without CoinMarketCap?</summary><p>No. Holder tags and funding sources make the clusters, the security scan reads the contract, liquidity changes name who pulled a pool, and the creator's own swaps show who sold. Take any one away and a whole part of the tag or the autopsy goes with it.</p></details>
+      <details><summary>Does the market mood matter?</summary><p>Every tag is stamped with CoinMarketCap's Fear and Greed reading at the moment it was made, and every follow-up is read against SOL's own move, so a token is not blamed for a falling market.</p></details>
       <details><summary>Can I use it from a bot?</summary><p>Yes. The feed, each certificate, the scoreboard and the receipts are plain JSON under <code>/api</code>.</p></details>
     </div>
   </div>

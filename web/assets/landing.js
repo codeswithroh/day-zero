@@ -1,4 +1,4 @@
-import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, WORD, OUTCOME, ARROW, MARK, certUrl, birthsChart, survivalChart, HORIZONS } from "./common.js";
+import { api, esc, tag, chip, usd, pct, rate, int, ago, inFuture, WORD, OUTCOME, ARROW, MARK, certUrl, birthsChart, survivalChart, HORIZONS, mins, moodClass } from "./common.js";
 import { REDUCED, FINE, onView, reveal, splitLines, countUp, loop, hang, kick, tilt, scrub, sleep, type, smoothDetails } from "./motion.js";
 
 window.__dz = 1;
@@ -405,6 +405,36 @@ if (sb) {
     body.querySelectorAll("[data-big]").forEach((e) => countUp(e, Number(e.dataset.big)));
   });
 }
+
+/* ---------- Autopsies: who pulled the pool ---------- */
+
+(async () => {
+  const box = $("#aut-body");
+  const [st, list, wx, cmc] = await Promise.all([safe(api("/api/study")), safe(api("/api/autopsies?limit=4")), safe(api("/api/weather?hours=1")), safe(api("/api/cmc"))]);
+  if (cmc?.totals) { $("#cmc-calls").textContent = `${int(cmc.totals.calls)} calls and counting`; $("#cmc-n").textContent = String(cmc.entries.length); }
+  if (!st || !st.autopsies) { box.innerHTML = `<div class="aut-panel"><p class="aut-lead">The first autopsies land after a token's 1-hour check.</p><a class="btn" href="/app/autopsies">Open Autopsies</a></div>`; return; }
+  const pm = st.pullMinutes ?? [], max = Math.max(60, ...pm), x = (m) => (Math.log1p(m) / Math.log1p(max)) * 100;
+  const dots = pm.map((m, i) => `<i style="left:${x(m).toFixed(1)}%;--i:${i}" title="${esc(mins(m))} after launch"></i>`).join("");
+  const med = st.medianMinutesToPull != null ? `<div class="med" style="left:${x(st.medianMinutesToPull).toFixed(1)}%"><span>median ${esc(mins(st.medianMinutesToPull))}</span></div>` : "";
+  const lead = st.rugs ? `Of ${int(st.rugs)} rugs autopsied, the creator's own wallet pulled the pool in ${int(st.rugsByCreator)}.` : `${int(st.autopsies)} tokens autopsied so far.`;
+  const w = wx?.latest;
+  const row = (a) => `<li><a href="${certUrl(a)}">${a.logo ? `<img src="${esc(a.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">` : '<span class="lg"></span>'}<span><b>${esc(a.symbol)}</b><small>${esc(a.headline)}</small></span>${a.pull?.byCreator ? `<span class="usd">−${esc(usd(a.pull.usd))}</span>` : ""}</a></li>`;
+  box.innerHTML = `<div class="aut-panel" data-reveal style="--i:0">
+      <p class="aut-lead">${esc(lead)}</p>
+      <div><div class="aut-dots">${med}${dots}</div><div class="aut-axis"><span>Launch</span><span>${esc(mins(max))} after</span></div></div>
+      <div class="aut-stats"><div><b data-n="${st.medianMinutesToPull ?? 0}" data-f="min">${esc(mins(st.medianMinutesToPull ?? 0))}</b><span>median launch to pull</span></div><div><b data-n="${st.creatorPulledUsd}" data-f="usd">${esc(usd(st.creatorPulledUsd))}</b><span>pulled by creators</span></div><div><b data-n="${(st.taggedRedBeforePull ?? 0) * 100}" data-f="pct">${Math.round((st.taggedRedBeforePull ?? 0) * 100)}%</b><span>tagged Red before the pull</span></div></div>
+      ${w ? `<a class="aut-mood ${esc(moodClass(w.fngLabel))}" href="/app/market"><strong style="color:var(--mood)">${int(w.fng)}</strong><span>CoinMarketCap Fear and Greed, ${esc(w.fngLabel.toLowerCase())}. Every tag is stamped with the mood it was made in.</span></a>` : ""}
+      <div class="aut-links"><a class="btn" href="/app/autopsies">Open the creator study <span class="arr" data-arrow></span></a></div>
+    </div>
+    <div class="aut-panel" data-reveal style="--i:1"><ul class="aut-feed">${(list ?? []).map(row).join("")}</ul></div>`;
+  box.querySelectorAll("[data-arrow]").forEach((e) => (e.innerHTML = ARROW));
+  reveal(box);
+  onView(box, () => {
+    box.classList.add("in");
+    const f = { min: (v) => mins(v), usd: (v) => usd(v), pct: (v) => `${Math.round(v)}%` };
+    box.querySelectorAll("[data-n]").forEach((e, i) => setTimeout(() => countUp(e, Number(e.dataset.n), { dur: 1300, fmt: f[e.dataset.f] }), 200 + i * 150));
+  });
+})();
 
 /* ---------- Honesty: a real receipt, printed ---------- */
 
