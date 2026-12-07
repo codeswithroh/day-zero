@@ -1,142 +1,254 @@
+<div align="center">
+
+<img src="web/assets/favicon.svg" width="72" alt="Day Zero logo" />
+
 # Day Zero
 
-**Every new token gets a birth certificate in its first hours. Then we check whether we were right.**
+**A birth certificate for every new token, and a public record of whether it was right.**
 
-Most new tokens on a DEX are dead within a day. A buyer has minutes to decide, and the warnings they get either fire on everything or on nothing. Day Zero reads what CoinMarketCap knows about a token in its first hours, stamps it **RED**, **AMBER** or **GREEN** with the reason and the API field behind each line, and then comes back at 1, 6, 24 and 72 hours to record what actually happened. The scoreboard is public, so you can see whether the stamp is worth anything.
+Day Zero tags new Solana tokens Red, Amber or Green in their first minutes, using CoinMarketCap's DEX data.<br>
+It checks back at 1, 6, 24 and 72 hours, autopsies the ones that die, and publishes every hit and every miss.
 
-**Live: https://day-zero-teal.vercel.app** (dashboard at [/app](https://day-zero-teal.vercel.app/app))
+[![Live](https://img.shields.io/badge/live-day--zero--teal.vercel.app-3861fb?style=flat-square)](https://day-zero-teal.vercel.app)
+[![Demo video](https://img.shields.io/badge/demo-watch%20on%20YouTube-ff0000?style=flat-square&logo=youtube&logoColor=white)](https://www.youtube.com/watch?v=9JALAKGUeL8)
+[![Built on CoinMarketCap](https://img.shields.io/badge/built%20on-CoinMarketCap%20API-17181b?style=flat-square)](https://coinmarketcap.com/api/)
+[![Node 24](https://img.shields.io/badge/node-24%2B-3c873a?style=flat-square&logo=node.js&logoColor=white)](#run-it-locally)
+[![Zero dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen?style=flat-square)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)](LICENSE)
 
-Built for **Build with CMC: API Hackathon, Round 2** · Track: **Markets and Trading Tools**
+[**Live site**](https://day-zero-teal.vercel.app) ·
+[**Dashboard**](https://day-zero-teal.vercel.app/app) ·
+[**Docs and API**](https://day-zero-teal.vercel.app/docs) ·
+[**Demo video**](https://www.youtube.com/watch?v=9JALAKGUeL8)
 
-## What it does
+<sub>Built for <b>Build with CMC: API Hackathon, Round 2</b> · Track: <b>Markets and Trading Tools</b></sub>
 
-1. **Finds tokens in their first hours.** It reads Solana's live swap tape and keeps tokens trading on launchpads (pump.fun, PumpSwap, Meteora, LaunchLab and others). It spends one credit on an age check and only certifies tokens under 6 hours old with at least $1k of liquidity.
-2. **Issues a birth certificate.** Four CoinMarketCap calls: token detail, security scan, pools, and the top 100 holders with their tags and funding sources.
-3. **Stamps a verdict with plain rules.** No model. Each reason names its CMC field. What it looks for:
-   - one wallet, or one *funder* behind several wallets, holding a large share of supply (`holders/list` `fundingSource`)
+<br>
+
+<img src="docs/images/landing.png" alt="Day Zero landing page: three hanging tags, Amber, Red and Green, for tokens tagged minutes ago" width="100%" />
+
+</div>
+
+---
+
+## Contents
+
+- [Why this exists](#why-this-exists)
+- [How it works](#how-it-works)
+- [What you get](#what-you-get)
+- [Does the tag work?](#does-the-tag-work)
+- [Built on CoinMarketCap](#built-on-coinmarketcap)
+- [Run it locally](#run-it-locally)
+- [API](#api)
+- [Architecture](#architecture)
+- [Honest limits](#honest-limits)
+- [API feedback](#api-feedback)
+- [License](#license)
+
+## Why this exists
+
+A friend lost $500, the last of his savings, on a meme coin. He said that if a site had shown which coin was about to get rugged, he would never have bought it.
+
+Hundreds of tokens launch every hour, and most are dead by the next day. A buyer gets minutes to decide, and the warnings they get either fire on everything or on nothing. Day Zero makes a call in those first minutes, explains every reason with the API field it came from, and then proves, in public, how often that call was right.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Spot<br/><code>dex/tokens/transactions</code><br/>swap tape, every minute"] --> B["Age check<br/><code>dex/token</code><br/>under 6 h, $1k+ liquidity"]
+    B --> C["Examine<br/><code>security/detail</code><br/><code>token/pools</code><br/><code>holders/list</code>"]
+    C --> D{"Tag<br/>Red · Amber · Green"}
+    D --> E["Follow up<br/>1h · 6h · 24h · 72h<br/>scoreboard"]
+    E --> F["Autopsy<br/><code>liquidity-change/list</code><br/>creator swaps · holders"]
+    M["Market weather<br/>Fear and Greed · altcoin season<br/>global metrics · SOL"] -.stamps.-> D
+```
+
+1. **Spot.** Every minute the collector reads Solana's live swap tape and keeps tokens trading on launchpads (pump.fun, PumpSwap, Meteora, LaunchLab and others).
+2. **Age check.** One credit on `dex/token`. Only tokens under 6 hours old with at least $1k of liquidity go on.
+3. **Examine.** The security scan, the pools, and the top 100 holders with CoinMarketCap's tags and each wallet's **funding source**.
+4. **Tag.** Plain rules, no model. Each reason names the CMC field behind it:
+   - one wallet, or one *funder* behind many wallets, holding a large share (`holders/list` `fundingSource`)
    - launch bundlers and snipers still holding (`tag_initial_bundler`, `tag_sniper`)
-   - a live mint or freeze authority, a honeypot, or a trade tax (`security/detail`)
-   - a pool the creator can pull (`token/pools` `lr`/`br`) versus a launchpad curve they cannot
+   - a live mint or freeze authority, a honeypot, a trade tax (`security/detail`)
+   - a pool the creator can pull versus a launchpad curve nobody can (`token/pools` `lr`/`br`)
    - thin liquidity, and a first hour with almost no real traders (`token` `sts`)
-4. **Grades every call later.** At 1h, 6h, 24h and 72h it reads the token again and labels it **ALIVE**, **DIED** (price down 80% or more, or under $1k of liquidity), **RUGGED** (a creator-controlled pool lost 90% of its liquidity) or **VANISHED** (CMC no longer has it).
-5. **Publishes the scoreboard.** For each tag it shows:
-   - survival curves
-   - death rates with 95% Wilson intervals
-   - what skipping every Red or buying only Greens would have done
-   - which signals actually predicted death
-6. **Checks any address on demand** and shows the same certificate, with links to every raw response.
+5. **Follow up.** At 1h, 6h, 24h and 72h the token is read again and labelled **Alive**, **Died** (price down 80%+ or under $1k liquidity), **Rugged** (a creator-controlled pool lost 90% of its liquidity) or **Vanished**.
+6. **Autopsy.** After the 1-hour check, four more endpoints say who pulled the pool, what the creator sold, what they still hold, and how many holders the token reached.
 
-## Features
+## What you get
 
-- **Autopsies.** After its 1-hour check, every tag is autopsied from four more CMC endpoints: every liquidity add and remove (`liquidity-change/list`), the creator wallet's own swaps (`tokens/transactions?maker=`), what the creator still holds (`holders/detail`) and the true holder count (`holders/count`). Each certificate gets a one-line verdict ("the creator put in $12.3k of liquidity, then pulled $31.5k out 14 min after launch") with every transaction linked.
-- **Creator study.** `/app/autopsies` adds the autopsies up: how many rugs the creator pulled themself, the median minutes from launch to the pull, and the death rate for tokens where the creator did, or did not, pull, sell or keep a stake, with 95% intervals.
-- **Market weather.** Once an hour the collector reads CMC's Fear and Greed index, altcoin season index, global metrics and the SOL quote. Every tag is stamped with the reading before it, every follow-up shows SOL's move over the same window, and `/app/market` shows the death rate by market mood.
-- **Built on CoinMarketCap.** `/app/cmc` maps all 15 endpoints to the feature each one powers and what would stop existing without it, with live call counts from the receipts.
-- **Certificates.** Every certificate charts price and liquidity from the tag through each follow-up, on a log scale. The "died" zone is shaded.
-- **Live view.** New tags drop in as they are issued, and each follow-up is listed as it lands. An unread count shows in the sidebar.
-- **Watchlist.** Star any certificate to watch it. A notice appears when one of its follow-ups lands. The list is kept in your browser, with no account.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/certificate.png" alt="A Red certificate with every reason and its CMC field" /></td>
+    <td width="50%"><img src="docs/images/autopsies.png" alt="Autopsies: creator pulls by minutes after launch, and the creator study" /></td>
+  </tr>
+  <tr>
+    <td><b>Certificates.</b> Every tag, every reason and the CMC field behind it, a price and liquidity chart through each follow-up, and the raw response for every number.</td>
+    <td><b>Autopsies.</b> Every liquidity add and remove, the creator wallet's own swaps and what it still holds, with each transaction linked. The creator study adds them up.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/scoreboard.png" alt="Scoreboard: survival by tag with 95% ranges" /></td>
+    <td><img src="docs/images/market.png" alt="Market: CoinMarketCap Fear and Greed dial and history" /></td>
+  </tr>
+  <tr>
+    <td><b>Scoreboard.</b> Survival curves by tag with 95% Wilson ranges, what skipping every Red or buying only Greens would have done, and which signals predicted death.</td>
+    <td><b>Market weather.</b> Hourly Fear and Greed, altcoin season, global metrics and SOL. Every tag is stamped with the mood it was made in, and every move is read against SOL.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/live.png" alt="Live view: tags and follow-ups as they land" /></td>
+    <td><img src="docs/images/cmc.png" alt="Built on CoinMarketCap: every endpoint, what it powers, and live call counts" /></td>
+  </tr>
+  <tr>
+    <td><b>Live view.</b> New tags, follow-ups and autopsies as they land, with toasts and an unread count.</td>
+    <td><b>Built on CoinMarketCap.</b> All 15 endpoints mapped to the feature each one powers and what would stop existing without it, with live call counts.</td>
+  </tr>
+</table>
+
+<details>
+<summary><b>More features</b></summary>
+
+<br>
+
+- **Tag any address on demand** on Solana, BSC, Base or Ethereum, with the same certificate.
+- **Watchlist.** Star any certificate; you get a notice when its follow-up lands. Stored in your browser, no account.
 - **Docs page.** `/docs` lists every rule, served from the engine's own catalog. A test fails if the engine can give a reason the catalog does not list. Every endpoint has a live "Try it" button.
-- **Read API.** No key is needed, and CORS is open.
-  - `/api/lookup/:chain/:address` returns a token's stored tag and costs 0 credits.
-  - `/api/events?since=` returns new tags and grades.
-  - `/api/tokens?ids=` looks up several tokens in one call.
-- **Embeds and feeds.**
-  - A live SVG badge per token (`/api/badge/:chain/:address.svg`).
-  - An Atom feed of new tags (`/api/feed.atom`).
-  - A CSV export of every tag (`/api/export.csv`). Cells that a spreadsheet would run as formulas are neutralised.
-- **Dashboard extras.** A command palette (⌘K or `/`), a dark theme, and Open Graph cards for link previews.
+- **Embeds and feeds.** A live SVG badge per token, an Atom feed of new tags, and a CSV export with formula-safe cells.
+- **Dashboard extras.** Command palette (⌘K or `/`), dark theme, Open Graph cards, reduced-motion support, and layouts that fit phones without sideways scrolling.
 
 The reasoning behind each feature, and what was left out, is in [docs/FEATURES.md](docs/FEATURES.md).
 
-## Receipts
+</details>
 
-Every CMC response is stored with its endpoint, params, HTTP status, `error_code`, credits charged and a 12-character hash. Every certificate lists the receipts it was built from; click one to see the raw body. Plan refusals (1006) are stored too, so a missing number is labelled rather than silently blank.
+## Does the tag work?
 
-## CoinMarketCap endpoints used
+Everything below is live on the [scoreboard](https://day-zero-teal.vercel.app/app/scoreboard); the numbers grow every hour.
 
-| Endpoint | Used for | Credits | Basic plan |
-|---|---|---|---|
-| `GET /v1/dex/tokens/transactions` | live swap tape for discovery | 1 per 100 swaps | yes |
-| `GET /v1/dex/token` | age, price, liquidity, market cap, 1h trading stats; every follow-up | 1 | yes |
-| `GET /v1/dex/security/detail` | contract risks, taxes, CMC risk level | 1 | yes |
-| `GET /v1/dex/token/pools` | pools, venue, LP locked/burned rate | 1 | yes |
-| `POST /v1/dex/holders/list` (`tag: tag_all`) | top 100 holders, tags, funding source | 1 | yes |
-| `GET /v1/dex/liquidity-change/list` | autopsy: every liquidity add and remove, with wallet and transaction | 1 | yes |
-| `GET /v1/dex/tokens/transactions?maker=` | autopsy: the creator wallet's own buys and sells | 1 per 100 swaps, 0 if none | yes |
-| `POST /v1/dex/holders/detail` | autopsy: what the creator still holds | 1, 0 when empty | yes |
-| `GET /v1/dex/holders/count` | autopsy: true holder count | 1 | yes |
-| `GET /v3/fear-and-greed/latest`, `/historical` | market mood at tag time | 1 | yes |
-| `GET /v1/altcoin-season-index/latest` | market weather | 1 | yes |
-| `GET /v1/global-metrics/quotes/latest` | market cap, BTC dominance | 1 | yes |
-| `GET /v2/cryptocurrency/quotes/latest` (SOL) | each token's move read against SOL's | 1 | yes |
-| `GET /v1/k-line/candles` | price candles | – | **no (1013)** |
-| `POST /v1/dex/new/list` | newly launched tokens (used automatically when the plan allows) | – | **no (1006)** |
-| `GET /v1/dex/platform/list` | chain ids and names | 0 | yes |
-| `GET /v1/key/info` | plan, monthly and daily usage for credit pacing | 0 | yes |
+- In its first day Day Zero tagged **466** new Solana tokens. **149** were rugged within the hour, and **147** of those had been tagged **Red** first.
+- Reds die more often than Greens, but most new tokens die whatever their tag. The tag does not find winners; it cuts how often you hold a dead one.
+- In every rug autopsied so far, the creator's own wallet pulled the pool, a median of about **half an hour** after launch.
+- Misses are on the front page: Greens that died and Reds that lived.
 
-A certified token costs 4 credits, plus 4 more for the follow-ups and about 4 for its autopsy (capped by `FORENSICS_DAILY`, 600 a day). Market weather costs 4 credits an hour. The collector paces itself from the key's real usage (`GET /v1/key/info`, 0 credits): it spreads the month's remaining credits across the days left, keeps a reserve until a set date, and never spends a day's allowance before that day is over. `DAILY_CREDITS` is a hard ceiling. The same code keeps running on the free Basic plan after the hackathon.
+**Receipts.** Every CoinMarketCap response is stored with its endpoint, params, HTTP status, `error_code`, credits and a 12-character hash. Every certificate lists the receipts it was built from, and plan refusals are stored too, so a missing number is labelled rather than blank.
 
-## Run it
+## Built on CoinMarketCap
 
-Requires Node 24+. There are no runtime dependencies: it uses Node's built-in SQLite, TypeScript stripping and test runner.
+| Endpoint | Powers | Credits |
+|---|---|---|
+| `GET /v1/dex/tokens/transactions` | Discovery: the live swap tape | 1 per 100 swaps |
+| `GET /v1/dex/token` | Age check, price at tag, every follow-up | 1 |
+| `GET /v1/dex/security/detail` | Contract rules, taxes, CMC risk level | 1 |
+| `GET /v1/dex/token/pools` | Pool rules, locked and burned LP, rug grading | 1 |
+| `POST /v1/dex/holders/list` | Top 100 holders, tags, funding sources: bundles and clusters | 1 |
+| `GET /v1/dex/liquidity-change/list` | Autopsy: who pulled the pool, when, in which transaction | 1 |
+| `GET /v1/dex/tokens/transactions?maker=` | Autopsy: the creator wallet's own buys and sells | 1 per 100, 0 if none |
+| `POST /v1/dex/holders/detail` | Autopsy: what the creator still holds | 1, 0 when empty |
+| `GET /v1/dex/holders/count` | Autopsy and study: the true holder count | 1 |
+| `GET /v3/fear-and-greed/latest` · `/historical` | Market mood at tag time | 1 |
+| `GET /v1/altcoin-season-index/latest` | Market weather | 1 |
+| `GET /v1/global-metrics/quotes/latest` | Market cap, BTC dominance | 1 |
+| `GET /v2/cryptocurrency/quotes/latest` | Each token's move read against SOL | 1 |
+| `GET /v1/key/info` | Credit pacing | 0 |
+| `GET /v1/dex/platform/list` | Chain ids and names | 0 |
+
+Refused on the Basic plan and worked around: `dex/new/list` (1006), `k-line/candles` (1013), `holders/trend/list`, `tokens/trending/list`.
+
+**Credits.** A tagged token costs 4 credits, plus 4 for its follow-ups and about 4 for its autopsy. Market weather costs 4 an hour. The collector paces itself from the key's real usage (`/v1/key/info`, 0 credits), spreading the month's remaining credits over the days left, so the same code keeps running on the free Basic plan after the hackathon.
+
+## Run it locally
+
+Requires **Node 24+**. No runtime dependencies: it uses Node's built-in SQLite, TypeScript stripping and test runner.
 
 ```bash
+git clone https://github.com/codeswithroh/day-zero.git && cd day-zero
 cp .env.example .env              # add your CMC_API_KEY
-npm run collect                   # finds, certifies and grades tokens; leave it running
-npm run serve                     # http://localhost:8787 (landing), /app (dashboard), /t/<chain>/<address> (certificate)
+npm run collect                   # finds, tags, grades and autopsies tokens; leave it running
+npm run serve                     # http://localhost:8787  (landing), /app (dashboard), /t/<chain>/<address>
 npm test                          # runs offline on real CMC responses in test/fixtures
 ```
 
-Settings (environment variables): `CHAINS` (default `solana`), `DAILY_CREDITS`, `MAX_AGE_HOURS`, `MIN_LIQ_USD`, `TICK_SECONDS`, `PER_TICK_PROBES`, `CHECK_DAILY_CREDITS`, `RESERVE_CREDITS`, `RESERVE_AFTER`, `PORT`, `DB_PATH`.
+<details>
+<summary><b>Settings</b></summary>
 
-## Deployment
+<br>
 
-- **Railway** runs `npm start` (`src/start.ts`): the collector and the API server in one service, sharing a SQLite file on a volume at `/data`. On first boot it restores the database from `SEED_DB_URL` if the volume is empty. Variables: `CMC_API_KEY`, `DB_PATH=/data/dayzero.db`, `SEED_DB_URL`, `CHAINS`.
-- **Vercel** serves `web/` as static pages and forwards `/api/*` to the Railway service through `api/proxy.js` (`ORIGIN_URL`). It deploys on every push to `main`.
+| Variable | Default | What it does |
+|---|---|---|
+| `CHAINS` | `solana` | Chains the collector watches |
+| `DAILY_CREDITS` | `2500` | Hard ceiling per UTC day |
+| `RESERVE_CREDITS` · `RESERVE_AFTER` | `6000` · `2026-12-10` | Credits kept back until a date |
+| `MAX_AGE_HOURS` | `6` | Oldest token that gets a tag |
+| `MIN_LIQ_USD` | `1000` | Least liquidity that gets a tag |
+| `FORENSICS_DAILY` | `600` | Credits a day for autopsies |
+| `WEATHER_MINUTES` | `60` | How often market weather is read |
+| `TICK_SECONDS` · `PER_TICK_PROBES` | `60` · `6` | Collector pace |
+| `PORT` · `DB_PATH` | `8787` · `data/dayzero.db` | Server and database |
 
-## Layout
+</details>
+
+**Deployment.** Railway runs `npm start` (`src/start.ts`): the collector and the API server in one service, sharing SQLite on a volume at `/data`. Vercel serves `web/` and forwards `/api/*` to Railway through `api/proxy.js`, deploying on every push to `main`.
+
+## API
+
+No key needed, CORS open. Full reference with live "Try it" buttons at [/docs](https://day-zero-teal.vercel.app/docs#api).
+
+```bash
+curl https://day-zero-teal.vercel.app/api/lookup/solana/<address>   # a token's stored tag, 0 credits
+curl https://day-zero-teal.vercel.app/api/events?since=<ms>         # new tags, grades and autopsies
+curl https://day-zero-teal.vercel.app/api/scoreboard                # survival and death rates by tag
+curl https://day-zero-teal.vercel.app/api/autopsies                 # creator pulls, sells and holdings
+curl https://day-zero-teal.vercel.app/api/study                     # the creator study and mood bands
+curl https://day-zero-teal.vercel.app/api/cmc                       # every CMC endpoint with live call counts
+```
+
+Also: `/api/token/:chain/:address`, `/api/tokens?ids=`, `/api/weather`, `/api/receipts`, `/api/badge/:chain/:address.svg`, `/api/feed.atom`, `/api/export.csv`.
+
+## Architecture
 
 ```
 src/cmc.ts          API client: serialized calls, retry on 429/1008, a receipt for every response
 src/discover.ts     new/list when the plan allows it, otherwise the swap tape
 src/certificate.ts  four calls -> plain facts (LP and contract accounts removed from holder maths)
-src/verdict.ts      the rules; pure function from facts to a verdict with reasons
-src/pipeline.ts     certify + store; follow-up grading; outcome definitions
+src/verdict.ts      the rules: a pure function from facts to a verdict with reasons
+src/pipeline.ts     certify and store; follow-up grading; outcome definitions
+src/forensics.ts    autopsies and the creator study
+src/weather.ts      Fear and Greed, altcoin season, global metrics, SOL; mood study
+src/cmcmap.ts       every endpoint, what it powers, joined with live receipts
 src/scoreboard.ts   death rates with Wilson intervals, lift, tag-following policies, per-signal table
-src/publish.ts      SVG badge, Atom feed, CSV export (escaped, formula-safe)
 src/budget.ts       credit pacing from /v1/key/info
 src/collector.ts    the long-running loop
-src/insights.ts     read-only views for the site (births, deaths, case files, status)
-src/server.ts       JSON API + static site
-web/index.html      landing page, built from live data
-web/app.html        dashboard: overview, live, registry, tag a token, scoreboard, outcomes, receipts, status, watchlist
-web/cert.html       shareable certificate page with badge embed
-web/docs.html       rules, grading, API reference with live calls
-web/assets/         design system, the tag component, page scripts (no build step)
+src/server.ts       JSON API and static site
+web/                landing, dashboard, certificate and docs pages (no build step)
 test/               node:test suites over real CMC responses
 ```
 
 ## Honest limits
 
-- **Plan.** The key used during development was on the Basic plan, which refuses `/v1/dex/new/list`. Discovery therefore uses the Solana swap tape, which misses tokens that never trade against SOL. BSC and Base are supported in the code but switched off by default, because their WBNB/WETH tapes are mostly established tokens.
-- **Selection.** Only tokens under 6 hours old with at least $1k of liquidity are certified. Tokens already dead when found ("stillborn") are skipped, so they cannot flatter the scoreboard.
-- **Too early is not clean.** If CMC has not scanned the contract or indexed the holders yet, a token can get Amber at best, never Green.
-- **Frozen verdicts.** A verdict is never changed after a follow-up exists. The rules version is stamped on every certificate.
-- **What the rules cannot see:** social reputation, the deployer's history on other chains, and off-chain promises.
-- **Not financial advice.** This is a record of what happened to tokens, not a recommendation to buy or sell anything.
+- **Plan.** The Basic plan refuses `dex/new/list`, so discovery reads the Solana swap tape and misses tokens that never trade against SOL. BSC and Base work in code but are off by default.
+- **Selection.** Only tokens under 6 hours old with $1k+ liquidity are tagged. Tokens already dead when found are skipped, so they cannot flatter the scoreboard.
+- **Too early is not clean.** If CMC has not scanned the contract or indexed holders yet, the best a token can get is Amber.
+- **Frozen verdicts.** A tag never changes once a follow-up exists. The rules version is stamped on every certificate.
+- **What the rules cannot see:** social reputation, the deployer's history on other chains, off-chain promises.
+- **Not financial advice.** A record of what happened to tokens, not a recommendation to buy or sell.
 
-## API feedback: where the API got in the way
+## API feedback
 
-1. **`/v1/dex/token-liquidity/query` returns `400 Parameter error` for every combination tried**, including the exact cURL example on its own docs page (USDC on Ethereum, `limit=10`). Liquidity history would let the project grade tokens retroactively; instead it records its own snapshots.
-2. **Plan tiers are not stated on the DEX endpoint pages.** `new/list`, `meme/list`, `gainer-loser/list`, `tokens/trending/list`, `tokens/batch-query` and `holders/tag_count` all return 1006 on Basic. `holders/list`, `security/detail`, `token`, `token/pools` and `tokens/transactions` work. The only way to learn this is to call each one.
-3. **`/v1/dex/new/list` on a 403 can return a CloudFront HTML page instead of the usual JSON status body**, so clients have to handle non-JSON errors.
-4. **Parameter names differ between sibling endpoints.** `security/detail` takes `platformName`; `token`, `token/pools` and `token-liquidity/query` take `platform`; `holders/list` needs `platform` *and* a `tag` (without `tag` it returns a bare `400 Parameter error`). `holders/count` wants `tokenAddress` where the others want `address`.
-5. **Holders are not sorted by share**, and the bonding-curve and LP accounts appear among them. `tag_lp_contract` makes them filterable, which is good, but it is not documented.
-6. **`/v1/k-line/candles` and `/v1/k-line/points` are listed for Basic in the docs, but return 403 with error 1013** ("plan doesn't support historical data access for Dex API"). Price paths therefore come from Day Zero's own follow-ups rather than candles.
-7. **`holders/detail` answers `{"data":{}}` when the wallet holds none**, rather than a zero position or a null. It is also charged 0 credits then, which is generous but undocumented.
-8. **`tokens/transactions` with `maker=` costs 0 credits when the wallet made no swaps.** That makes per-wallet forensics cheap, and it would be worth saying on the docs page.
+<details>
+<summary><b>Where the CoinMarketCap API got in the way, and what made this possible</b></summary>
+
+<br>
+
+1. **`/v1/dex/token-liquidity/query` returns `400 Parameter error` for every combination tried**, including the cURL example on its own docs page. Day Zero records its own liquidity snapshots instead.
+2. **Plan tiers are not stated on the DEX endpoint pages.** `new/list`, `meme/list`, `gainer-loser/list`, `tokens/trending/list`, `tokens/batch-query` and `holders/tag_count` return 1006 on Basic; the only way to learn this is to call each one.
+3. **`/v1/dex/new/list` on a 403 can return a CloudFront HTML page** instead of the usual JSON status body.
+4. **Parameter names differ between sibling endpoints.** `security/detail` takes `platformName`; `token` and `token/pools` take `platform`; `holders/list` needs `platform` and a `tag`; `holders/count` wants `tokenAddress` where others want `address`.
+5. **Holders are not sorted by share**, and bonding-curve and LP accounts appear among them. `tag_lp_contract` makes them filterable but is undocumented.
+6. **`/v1/k-line/candles` and `/points` are listed for Basic but return 403 with error 1013.** Price paths come from Day Zero's own follow-ups.
+7. **`holders/detail` answers `{"data":{}}` when the wallet holds none**, and charges 0 credits then: generous, but undocumented.
+8. **`tokens/transactions` with `maker=` costs 0 credits when the wallet made no swaps**, which makes per-wallet forensics cheap. Worth saying on the docs page.
 9. **What made this possible:** `holders/list` returning `fundingSource` and behavioural tags for each of the top 100 holders. That is what lets a 10-minute-old token be read for bundles and same-funder clusters, which no price feed can show.
+
+</details>
 
 ## License
 
-MIT
+[MIT](LICENSE)
