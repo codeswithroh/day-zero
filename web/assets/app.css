@@ -325,3 +325,6 @@ table.t.compact .tok small { max-width: 130px; }
 @keyframes hit { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blue) 45%, transparent); border-color: var(--blue); } 100% { box-shadow: 0 0 0 14px transparent; } }
 @media (prefers-reduced-motion: reduce) { .ep.hit { animation: none; } }
 .wx-now .market > div { flex-basis: 45%; }
+.aut-list .tok, .live-autopsies .tok { min-width: 0; }
+.aut-list .tok > span, .live-autopsies .tok > span { min-width: 0; }
+.aut-list .tok small, .live-autopsies .tok small { max-width: 100%; }
