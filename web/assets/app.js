@@ -51,7 +51,15 @@ let routeSeq = 0;
 /* ---------- Motion: every view arrives, numbers count, charts draw ---------- */
 // Panels rise in sequence, KPI figures count up from zero, chart lines draw
 // themselves. Nothing moves for visitors who ask for reduced motion.
+// Narrow screens show each table row as a stacked card; every cell carries its column name.
+function labelCells(root) {
+  root.querySelectorAll("table.t").forEach((tb) => {
+    const heads = [...tb.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    tb.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => heads[i] && td.setAttribute("data-label", heads[i])));
+  });
+}
 function enter(root) {
+  labelCells(root);
   if (REDUCED) return root.querySelectorAll("[data-grow]").forEach((el) => el.classList.add("grown"));
   root.classList.remove("enter");
   void root.offsetWidth;
@@ -627,3 +635,9 @@ const VIEWS = {
 };
 
 route();
+
+// Rows the poller adds later get their column labels too.
+{
+  let queued = false;
+  new MutationObserver(() => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; labelCells(document); }); }).observe(document.body, { childList: true, subtree: true });
+}

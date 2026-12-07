@@ -137,7 +137,7 @@ export function birthsChart(rows, { height = 180 } = {}) {
     }
   });
   const ticks = [0, Math.round(max / 2), max].map((v) => `<text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text><line x1="${pad.l}" x2="${w - pad.r}" y1="${y(v)}" y2="${y(v)}" />`).join("");
-  const labels = rows.map((r, i) => (i % 4 === 0 ? `<text x="${pad.l + i * bw + bw / 2}" y="${height - 6}" text-anchor="middle">${clock(r.hour)}</text>` : "")).join("");
+  const labels = rows.map((r, i) => (i % 4 === 0 ? (() => { const cx = pad.l + i * bw + bw / 2, a = cx < pad.l + 24 ? "start" : cx > w - 30 ? "end" : "middle"; return `<text x="${a === "start" ? pad.l : a === "end" ? w - 2 : cx}" y="${height - 6}" text-anchor="${a}">${clock(r.hour)}</text>`; })() : "")).join("");
   return `<svg class="chart" viewBox="0 0 ${w} ${height}" role="img" aria-label="Tokens tagged per hour, by colour">${ticks}${bars}${labels}</svg>`;
 }
 
@@ -313,7 +313,10 @@ export function survivalChart(horizons, { height = 280 } = {}) {
     return `<polygon points="${band}" fill="${col[v]}" opacity="0.13"/><path d="${pts.map((p, k) => `${k ? "L" : "M"}${x(p.i)},${y(p.a)}`).join("")}" fill="none" stroke="${col[v]}" stroke-width="2.5" stroke-linejoin="round"/>${pts.slice(1).map((p) => `<circle cx="${x(p.i)}" cy="${y(p.a)}" r="4" fill="${col[v]}"><title>${WORD[v]} at ${STEPS[p.i][0]}: ${rate(p.a)} alive of ${p.n} (95% range ${rate(p.lo)} to ${rate(p.hi)})</title></circle>`).join("")}`;
   }).join("");
   // keep end labels from colliding
+  // Spread them 16px apart, then lift the stack so none drops into the axis labels below the plot.
   ends.sort((a, b) => a.y - b.y).forEach((e, k, arr) => { if (k && e.y - arr[k - 1].y < 16) e.y = arr[k - 1].y + 16; });
+  const floor = y(0) - 8, over = ends.length ? ends[ends.length - 1].y - floor : 0;
+  if (over > 0) ends.forEach((e) => (e.y -= over));
   const labels = ends.map((e) => `<text x="${e.x + 10}" y="${e.y + 4}" class="end" fill="${col[e.v]}">${WORD[e.v]} ${rate(e.a)}</text>`).join("");
   const xl = STEPS.map(([label], i) => {
     const h = byLabel[label];
@@ -431,7 +434,7 @@ export function autopsyChart(t) {
   const tickMins = [0, 1, 5, 15, 30, 60, 180, 360].filter((m) => m <= maxMin / 1.08);
   const endMin = Math.round(maxMin / 1.08);
   if (x(endMin) - x(tickMins.at(-1)) > 50) tickMins.push(endMin);
-  const ticks = tickMins.map((m) => `<line x1="${x(m)}" x2="${x(m)}" y1="${mid - 3}" y2="${mid + 3}" class="tk"/><text x="${x(m)}" y="${H - 10}" text-anchor="middle">${m === 0 ? "Launch" : mins(m)}</text>`).join("");
+  const ticks = tickMins.map((m) => `<line x1="${x(m)}" x2="${x(m)}" y1="${mid - 3}" y2="${mid + 3}" class="tk"/><text x="${x(m)}" y="${H - 10}" text-anchor="${m === 0 ? "start" : "middle"}">${m === 0 ? "Launch" : mins(m)}</text>`).join("");
   const tagL = tagMin != null ? `<g class="tagm"><line x1="${x(tagMin)}" x2="${x(tagMin)}" y1="${pad.t - 4}" y2="${H - pad.b}"/><text x="${x(tagMin) + (x(tagMin) > W * 0.7 ? -5 : 5)}" y="${pad.t - 8}" text-anchor="${x(tagMin) > W * 0.7 ? "end" : "start"}">Day Zero tagged it ${t.verdict ? WORD[t.verdict] : ""}</text></g>` : "";
   const sellL = sells.map((m) => `<g class="sellm"><circle cx="${x(m)}" cy="${mid}" r="5"/><title>Creator's first sell at ${mins(m)}</title></g>`).join("");
   return `<figure class="autopsy-chart"><figcaption><span class="lk add">Liquidity added</span><span class="lk rem">Liquidity removed</span><span class="lk cr">By the creator</span>${sells.length ? '<span class="lk sell">Creator first sold</span>' : ""}<span class="faint">minutes after launch, log scale; each bar opens its transaction</span></figcaption>

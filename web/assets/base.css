@@ -190,7 +190,7 @@ dialog.drawer[open] { animation: drawer 0.2s ease-out; }
 .mark svg { width: 22px; height: 22px; }
 
 /* Shared certificate layout (dashboard drawer and /t/ page) */
-.cert { display: grid; grid-template-columns: 300px 1fr; gap: 32px; align-items: start; }
+.cert { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 32px; align-items: start; }
 .cert .side { position: sticky; top: 80px; }
 .cert h3 { margin: 0 0 12px; font-size: 20px; }
 .cert section { background: var(--white); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; margin-bottom: 16px; }
@@ -215,7 +215,8 @@ dialog.drawer[open] { animation: drawer 0.2s ease-out; }
 .rcpt:hover { border-color: var(--blue); color: var(--blue); }
 .rcpt span { color: var(--ink-3); margin-left: 6px; }
 @media (max-width: 860px) {
-  .cert { grid-template-columns: 1fr; }
+  .cert { grid-template-columns: minmax(0, 1fr); }
+  .cert > *, .cert .side > * { min-width: 0; max-width: 100%; }
   .cert .side { position: static; display: grid; place-items: center; }
   .timeline { grid-template-columns: repeat(2, 1fr); }
 }
@@ -355,3 +356,10 @@ dialog.drawer[open] { animation: drawer 0.2s ease-out; }
 .autopsy td { padding: 7px 8px; border-bottom: 1px solid var(--line-2); font-variant-numeric: tabular-nums; }
 .autopsy .r { text-align: right; }
 .autopsy .table-wrap { overflow-x: auto; }
+
+/* No page ever scrolls sideways: long words wrap, media fits, wide tables scroll inside their own box. */
+html, body { overflow-x: clip; }
+body { overflow-wrap: break-word; }
+code, h1, .mono { overflow-wrap: anywhere; }
+img, svg, video, canvas { max-width: 100%; }
+pre { max-width: 100%; overflow-x: auto; }

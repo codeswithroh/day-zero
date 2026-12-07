@@ -14,7 +14,7 @@ body { background: var(--bg); }
 .toc a:hover { color: var(--ink); text-decoration: none; }
 .toc a[aria-current] { color: var(--blue); border-left-color: var(--blue); }
 
-.doc { max-width: 820px; }
+.doc { max-width: 820px; min-width: 0; }
 .doc-head { padding-bottom: 8px; }
 .doc-head h1 { font-size: clamp(40px, 5vw, 56px); margin-bottom: 14px; }
 .doc section { padding-top: 56px; scroll-margin-top: 72px; }
@@ -74,7 +74,9 @@ ul.plain b { font-weight: 600; }
 .badge-prev img { display: block; }
 
 @media (max-width: 900px) {
-  .docs { grid-template-columns: 1fr; gap: 0; padding-top: 28px; }
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 0; padding-top: 28px; }
+  .doc { min-width: 0; }
+  .doc code { overflow-wrap: anywhere; }
   .toc { display: none; }
   .verdict, .defs div { grid-template-columns: 1fr; gap: 8px; }
   .rule-t td:last-child { width: auto; }
@@ -82,3 +84,5 @@ ul.plain b { font-weight: 600; }
   .snip > span { display: none; }
 }
 @media (max-width: 600px) { .bar .acts .btn:not(.primary) { display: none; } }
+
+@media (max-width: 600px) { .rule-t table { table-layout: fixed; width: 100%; } .rule-t td, .rule-t th { overflow-wrap: anywhere; white-space: normal; } }
