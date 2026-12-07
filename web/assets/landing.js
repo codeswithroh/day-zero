@@ -410,7 +410,7 @@ if (sb) {
 
 (async () => {
   const box = $("#aut-body");
-  const [st, list, wx, cmc] = await Promise.all([safe(api("/api/study")), safe(api("/api/autopsies?limit=4")), safe(api("/api/weather?hours=1")), safe(api("/api/cmc"))]);
+  const [st, list, wx, cmc] = await Promise.all([safe(api("/api/study")), safe(api("/api/autopsies?limit=24")), safe(api("/api/weather?hours=1")), safe(api("/api/cmc"))]);
   if (cmc?.totals) { $("#cmc-calls").textContent = `${int(cmc.totals.calls)} calls and counting`; $("#cmc-n").textContent = String(cmc.entries.length); }
   if (!st || !st.autopsies) { box.innerHTML = `<div class="aut-panel"><p class="aut-lead">The first autopsies land after a token's 1-hour check.</p><a class="btn" href="/app/autopsies">Open Autopsies</a></div>`; return; }
   const pm = st.pullMinutes ?? [], max = Math.max(60, ...pm), x = (m) => (Math.log1p(m) / Math.log1p(max)) * 100;
@@ -426,7 +426,7 @@ if (sb) {
       ${w ? `<a class="aut-mood ${esc(moodClass(w.fngLabel))}" href="/app/market"><strong style="color:var(--mood)">${int(w.fng)}</strong><span>CoinMarketCap Fear and Greed, ${esc(w.fngLabel.toLowerCase())}. Every tag is stamped with the mood it was made in.</span></a>` : ""}
       <div class="aut-links"><a class="btn" href="/app/autopsies">Open the creator study <span class="arr" data-arrow></span></a></div>
     </div>
-    <div class="aut-panel" data-reveal style="--i:1"><ul class="aut-feed">${(list ?? []).map(row).join("")}</ul></div>`;
+    <div class="aut-panel" data-reveal style="--i:1"><ul class="aut-feed">${[...(list ?? [])].sort((a, b) => (b.pull?.byCreator ? 1 : 0) - (a.pull?.byCreator ? 1 : 0)).slice(0, 5).map(row).join("")}</ul></div>`;
   box.querySelectorAll("[data-arrow]").forEach((e) => (e.innerHTML = ARROW));
   reveal(box);
   onView(box, () => {
