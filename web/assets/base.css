@@ -363,3 +363,4 @@ body { overflow-wrap: break-word; }
 code, h1, .mono { overflow-wrap: anywhere; }
 img, svg, video, canvas { max-width: 100%; }
 pre { max-width: 100%; overflow-x: auto; }
+@media (max-width: 600px) { .autopsy table { table-layout: fixed; width: 100%; font-size: 12px; } .autopsy th, .autopsy td { white-space: normal !important; overflow-wrap: anywhere; padding-left: 4px !important; padding-right: 4px !important; } }
