@@ -136,7 +136,7 @@ export async function fetchRaw(cmc: Cmc, chain: Chain, t: Target): Promise<{ raw
 
 // Autopsy tokens that have had their 1-hour check: rugs first, then deaths,
 // then survivors (the study needs a comparison group). Newest first within each.
-export async function runForensics(cmc: Cmc, db: DB, chains: Record<string, Chain>, maxTokens: number): Promise<number> {
+export async function runForensics(cmc: Cmc, db: DB, chains: Record<string, Chain>, maxTokens: number, status?: string): Promise<number> {
   if (maxTokens <= 0) return 0;
   const rows = db
     .prepare(
@@ -144,9 +144,10 @@ export async function runForensics(cmc: Cmc, db: DB, chains: Record<string, Chai
        JOIN checks c ON c.chain=t.chain AND c.address=t.address AND c.label='1h'
        WHERE t.source='live' AND COALESCE(t.liq0,0) >= 1000
          AND NOT EXISTS (SELECT 1 FROM forensics f WHERE f.chain=t.chain AND f.address=t.address)
+         AND (? IS NULL OR c.status = ?)
        ORDER BY CASE c.status WHEN 'RUGGED' THEN 0 WHEN 'DIED' THEN 1 WHEN 'VANISHED' THEN 2 ELSE 3 END, t.cert_at DESC LIMIT ?`,
     )
-    .all(maxTokens) as any[];
+    .all(status ?? null, status ?? null, maxTokens) as any[];
   let done = 0;
   for (const r of rows) {
     const chain = chains[r.chain];

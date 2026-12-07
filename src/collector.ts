@@ -87,7 +87,8 @@ async function tick(cmc: Cmc, db: DB, chains: Chain[], round: number) {
   }
 
   // 3. Autopsies for tokens past their 1-hour check, inside their own daily share.
-  const share = Math.min(FORENSICS_DAILY - forensicCreditsToday(db), budgetLeft(db) - 10);
+  // They run before discovery so new tags can't starve them of the paced budget.
+  const share = Math.min(FORENSICS_DAILY - forensicCreditsToday(db), budgetLeft(db) - 2);
   if (share >= 4) {
     const n = await runForensics(cmc, db, CHAINS, Math.min(FORENSICS_PER_TICK, Math.floor(share / 4)));
     if (n) log(`autopsied ${n} tokens`);
